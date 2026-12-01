@@ -513,28 +513,29 @@ static void render_tab_controls(SDL_Renderer *r, float ox,
 static void render_tab_display(SDL_Renderer *r, float ox, const Sdl3Video *vid,
                                const SkyburnerMenuState *menu, const Sdl3OverlaySnapshot *snap) {
     const int cur = menu->cursor[SB_MENU_TAB_DISPLAY];
-    char rows[10][34];
+    char rows[11][34];
 
     snprintf(rows[0], sizeof(rows[0]), "Integer Scale        [%3s]", snap->integer_scale ? "ON" : "OFF");
     snprintf(rows[1], sizeof(rows[1]), "[ENH] Aspect     <%7s>", menu_state_aspect_label(snap->aspect_mode));
     snprintf(rows[2], sizeof(rows[2]), "[ENH] Res     <%10s>", menu_state_resolution_label(snap->resolution_preset));
-    snprintf(rows[3], sizeof(rows[3]), "[ENH] Wide Wings     [%3s]", snap->ultrawide_wings ? "ON" : "OFF");
-    snprintf(rows[4], sizeof(rows[4]), "[ENH] Scanlines  <%7s>", menu_state_scanline_label(snap->scanlines));
-    snprintf(rows[5], sizeof(rows[5]), "Fullscreen           [%3s]", snap->fullscreen ? "ON" : "OFF");
-    snprintf(rows[6], sizeof(rows[6]), "Audio Mute           [%3s]", snap->muted ? "ON" : "OFF");
-    snprintf(rows[7], sizeof(rows[7]), "[ENH] Mini HUD       [%3s]", snap->hud_banner ? "ON" : "OFF");
-    snprintf(rows[8], sizeof(rows[8]), "Clear Rewind Buffer");
-    snprintf(rows[9], sizeof(rows[9]), "Reset Display Defaults");
+    snprintf(rows[3], sizeof(rows[3]), "[ENH] 21:9 StaticCam [%3s]", snap->wide_static_camera ? "ON" : "OFF");
+    snprintf(rows[4], sizeof(rows[4]), "[ENH] Wide Wings     [%3s]", snap->ultrawide_wings ? "ON" : "OFF");
+    snprintf(rows[5], sizeof(rows[5]), "[ENH] Scanlines  <%7s>", menu_state_scanline_label(snap->scanlines));
+    snprintf(rows[6], sizeof(rows[6]), "Fullscreen           [%3s]", snap->fullscreen ? "ON" : "OFF");
+    snprintf(rows[7], sizeof(rows[7]), "Audio Mute           [%3s]", snap->muted ? "ON" : "OFF");
+    snprintf(rows[8], sizeof(rows[8]), "[ENH] Mini HUD       [%3s]", snap->hud_banner ? "ON" : "OFF");
+    snprintf(rows[9], sizeof(rows[9]), "Clear Rewind Buffer");
+    snprintf(rows[10], sizeof(rows[10]), "Reset Display Defaults");
 
-    for (int i = 0; i < 10; ++i) {
-        float ry = 40.0f + (float)i * 10.5f;
+    for (int i = 0; i < 11; ++i) {
+        float ry = 39.0f + (float)i * 9.6f;
         bool sel = (i == cur);
         if (sel) {
-            draw_filled_rect(r, ox + 8.0f, ry - 1.0f, 236.0f, 10.0f, 40, 82, 145, 235);
+            draw_filled_rect(r, ox + 8.0f, ry - 1.0f, 236.0f, 9.5f, 40, 82, 145, 235);
         }
         char line[48];
         snprintf(line, sizeof(line), "%c %.30s", sel ? '>' : ' ', rows[i]);
-        bool stock_row = (i == 0 || i == 5 || i == 6 || i == 8 || i == 9);
+        bool stock_row = (i == 0 || i == 6 || i == 7 || i == 9 || i == 10);
         uint8_t cr = sel ? 255 : ((snap->extended_mode || stock_row) ? 215 : 135);
         uint8_t cg = sel ? 255 : ((snap->extended_mode || stock_row) ? 225 : 145);
         uint8_t cb = sel ? 255 : ((snap->extended_mode || stock_row) ? 240 : 165);
@@ -549,8 +550,9 @@ static void render_tab_display(SDL_Renderer *r, float ox, const Sdl3Video *vid,
              vid->logical_w, vid->logical_h,
              snap->settings_persistent ? "auto-save" : "session");
     draw_text(r, ox + 12.0f, 154.0f, 165, 225, 255, 255, res_line);
+    bool full_21_9 = (snap->extended_mode && snap->wide_static_camera && snap->aspect_mode == SB_ASPECT_21_9);
     draw_text(r, ox + 12.0f, 166.0f, 180, 200, 220, 255,
-              "Core PPU: 256x240 exact");
+              full_21_9 ? "21:9 Full Playfield (560x240)" : "Core PPU: 256x240 exact");
 
     if (menu->status_banner[0]) {
         char st_line[30];
@@ -597,7 +599,7 @@ static void render_startup_mode_prompt(SDL_Renderer *r, const Sdl3Video *vid,
     draw_text(r, ox + 24.0f, 128.0f,
               enh_sel ? 255 : 190, enh_sel ? 255 : 205, enh_sel ? 255 : 225, 255,
               enh_sel ? "> ENHANCED" : "  ENHANCED");
-    draw_text(r, ox + 28.0f, 142.0f, 200, 225, 250, 255, "2-Jet Co-op, 4K / 21:9 / 32:9");
+    draw_text(r, ox + 28.0f, 142.0f, 200, 225, 250, 255, "21:9 Static Cam (560x240)");
     draw_text(r, ox + 28.0f, 154.0f, 185, 210, 235, 255, "Cheats, Rewind & Save Slots");
     draw_text(r, ox + 28.0f, 166.0f, 165, 195, 225, 255, "Overlay menu via F1 / L1+R1");
 

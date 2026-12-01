@@ -94,11 +94,14 @@ Technical record of binary inspection, static 6502 disassembly of fixed/switchab
 *(Note: After Burner's `$C4FC` routine swaps raw `A` and `B` bits in `$F5` internally; full gameplay RAM addresses and all 6 verified Bank-7 hooks in [`SkyBurner/src/recomp/game.toml`](../SkyBurner/src/recomp/game.toml) are documented in [`docs/RAM_MAP_AND_MODS.md`](./RAM_MAP_AND_MODS.md).)*
 
 - **Sunsoft-4 Horizon & Widescreen Findings (`$C000/$D000` & `$FD` Scroll X)**:
-  - During active flight, *After Burner* sets `$E000 = $11` (CHR-ROM nametable mode + horizontal mirroring) and points `$C000/$D000` to pre-baked roll-angle nametable banks while keeping PPU `$2005` Scroll X (`$FD`) at `0`. Because the horizontal nametables mirror a single `256px` perspective slice per frame, there are **no hidden off-screen world tiles** left/right of `256×240`. Therefore, SkyBurner's `[EXT]` `16:9`/`21:9`/`32:9` modes render an undistorted centered core (`256×240` or `4:3`) framed by live horizon-sampled wings and tactical radar/Wingman panels rather than stretching pixels.
-- **Verified Bank-7 F-14 Metasprite & Reticle Tables (used by 2-Jet Co-op `[EXT]`)**:
+  - During active flight, *After Burner* sets `$E000 = $11` (CHR-ROM nametable mode + horizontal mirroring) and points `$C000/$D000` to pre-baked roll-angle nametable banks while keeping PPU `$2005` Scroll X (`$FD`) at `0`. Because the horizontal nametables mirror a single `256px` perspective slice per frame, there are **no hidden off-screen world tiles** left/right of `256×240`.
+  - In **21:9 Static-Camera Full Playfield (`[EXT]`, [`wide_playfield.c`](../SkyBurner/src/core/cartridge/wide_playfield.c))**, locking flat-horizon camera registers via `0xD9F0` (`$D0=0`, `$E8=$DF=$FC=$68`, `$FD=0`) causes `CHR NT 0x80..0x84` horizontal scanline bands to tile seamlessly across **`560×240`** when PPU `PPUMASK` bit 1 clipping (`x < 8`) is bypassed (`render_wide_scanline` in `ppu.c`), while canyon stages (`Stage 9`/`18`, `$E074`) switch to vertical mirroring (`$E6=$10`) exposing 512px canyon walls (`PPU_WIDE_BG_CANYON_512`).
+- **Verified Bank-0 / Bank-6 / Bank-7 Tables (used by `[EXT]` 2-Jet Co-op & `21:9` Static Camera)**:
   - `B7:$CF86`: 17 LE pointers (`poses 0..8` flight bank/pitch, `poses 9..16` explosion); `B7:$D276[17]` (`dy_sub`) & `B7:$D287[17]` (`dx_sub`) compute `(base_y, base_x)` from `($B4, $B5)`.
+  - `B6:$9639..$968E`: two 17-entry afterburner flame offset/tile tables driven by `$0613` and `$F9` bit 1 (`B6:$9639`, `$964A`, `$965B`, `$966C`, `$967D`, `$968E`).
   - `B7:$D150[9]` & `B7:$D159[9]`: sign-magnitude reticle offsets (tile `0x24`, 8×16); verified by `B7:$D0CC..$D14F` which confirms `$00B4` maps to OAM Y and `$00B5` maps to OAM X.
-  - Enemy slots `$0400..$04BF` (stride `0x20`, 6 slots) checked at `B0:$89DE`, `B0:$91C9..$92A6`, and updated/detonated via bit 2 (`0x04`) at `B2:$8029` (incrementing `$066F` and triggering 2A03 explosion SFX).
+  - `B0:$92D8/$92E1/$92EA/$92F3`: 9-pose player collision `ymin/ymax/xmin/xmax` LUTs relative to `±0x80` screen delta.
+  - `B0:$80F6` (`[$95C4]=$95C6`, `$8173`/`$817A` explosions, `$8950` + `$B104` boss projectile) & enemy slots `$0400..$04BF` (stride `0x20`, 6 slots) checked at `B0:$89DE`, `B0:$91C9..$92A6`, and updated/detonated via bit 2 (`0x04`) at `B2:$8029` (incrementing `$066F` and triggering 2A03 explosion SFX via `B7:$FF80`).
 
 ---
 

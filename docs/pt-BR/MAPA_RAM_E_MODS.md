@@ -69,16 +69,15 @@ Todos os hooks em [`game.toml`](../../SkyBurner/src/recomp/game.toml) operam em 
   - Lê diretamente tabelas verificadas do Banco 7 da ROM (`B7:$CF86` 17 metasprites, `B7:$D276/$D287` offsets centrais, `B7:$D150/$D159` mira, tiles 8×16 em CHR-ROM) para compor o F-14 Wingman Azul/Ciano do P2 sem causar flicker de 8 sprites ou corromper OAM/Sprite 0.
   - Interage com os slots reais `$0400+` (dispara explosões em `B2:$8029` via bit 2 `0x04` e soma ao score compartilhado `$0658..$065B`), suportando vidas `Shared`/`Independent` e respeitando pausa (`$00AE`), piloto automático (`$0607`), swap CHR do HUD (`$061B`), save states (`"SBST"` v3), *rewind* e `cheats_config_hash()`.
 - **Compatibilidade com Save States, Replays e Netplay**:
-  - Save states (`"SBST"` v3) e replays (`"SBRP"` v2) gravam `cheats_hash = cheats_config_hash()` e recusam carregamento/reprodução quando a configuração de cheats/mods diverge da sessão atual.
+  - Save states (`"SBST"` v4) e replays (`"SBRP"` v2) gravam `cheats_hash = cheats_config_hash()` (incorporando Co-op e `21:9` Static Camera quando ativos) e recusam carregamento/reprodução quando a configuração de cheats/mods diverge da sessão atual.
   - **Rollback Netplay ([`netplay.h`](../../SkyBurner/src/core/cartridge/netplay.h) / [`netplay.c`](../../SkyBurner/src/core/cartridge/netplay.c))**: sessões online (`"SBNP"` v1) exigem igualdade exata de `cheats_config_hash()` (e de ROM, hashes de recompilação, `socd_neutral` e `hooks_enabled`) no handshake inicial antes da partida, além de bloquear mutações de cheats, SOCD, save states e *rewind* enquanto online.
 
 ---
 
 ## 4. Sistema de Rewind em Memória ([`rewind.h`](../../SkyBurner/src/core/cartridge/rewind.h) / [`rewind.c`](../../SkyBurner/src/core/cartridge/rewind.c))
 
-- **Arquitetura**: *ring buffer* contíguo alocado uma única vez (`capacity * savestate_serialized_size()`).
-  - Tamanho verificado de cada snapshot `"SBST"` v2: **`291.640` bytes**.
-  - Configuração padrão SDL3: **`300` slots com `stride = 2`** (`87.492.000` bytes ≈ **`83,44 MiB`**, oferecendo **~9,98 segundos** de histórico a `60,0988 Hz`). Configurável via `--rewind-capacity N`, `--rewind-stride K` ou `--no-rewind`.
+- **Arquitetura**: *ring buffer* contíguo alocado uma única vez (`capacity * savestate_serialized_size()`), usando snapshots `"SBST"` v4.
+  - Configuração padrão SDL3: **`300` slots com `stride = 2`** (~**9,98 segundos** de histórico a `60,0988 Hz`). Configurável via `--rewind-capacity N`, `--rewind-stride K` ou `--no-rewind`.
 - **Segurança no SDL3**:
   - Segurar `Backspace` (teclado) ou **`L2`** (controle PlayStation) restaura o snapshot mais recente via `savestate_load_buffer()`, limpa o buffer de áudio SDL3 (`sdl3_audio_clear`) para evitar ruídos/ecos e exibe `[REWIND X.Xs]` na barra de título.
   - Ao chegar no início do histórico sem soltar o botão, o frame atual é mantido sem avançar acidentalmente; durante gravação ativa de replay (`F7` / `[REC]`), o *rewind* é bloqueado automaticamente para preservar o determinismo do replay.
@@ -102,19 +101,19 @@ Todos os hooks em [`game.toml`](../../SkyBurner/src/recomp/game.toml) operam em 
 | `Rewind` | `Backspace` | `None` | `L2` | `L2` |
 
 - **Overlay Inicial de Modo e Travamento Puro (`PURE (ORIGINAL)` vs. `ENHANCED`)**:
-  - Ao abrir o aplicativo SDL3 interativamente, um modal inicial permite escolher **PURE (ORIGINAL)** (desliga todas as adições, libera o buffer de rewind e bloqueia completamente `F1`, `L1 + R1` e atalhos extras para jogar exatamente como no hardware original) ou **ENHANCED**.
-  - Em modo **Enhanced**, `F1` (ou `L1 + R1` no controle PlayStation) abre o menu visual sobre o vídeo SDL3 (selo `[ENHANCED]`) com 4 abas: `GAME` (Modo `Pure`/`Enhanced`, `Slot 0..3` com miniatura `64×60`), `MODS` (`[ENH]` 2 Caças + vidas, cheats/estágio `1..24`, HUD ao vivo), `CTRL` (remap PlayStation/teclado com swap, preset, zona morta `0.05..0.85`, SOCD e auto-save) e `DISP` (Integer Scale, `[ENH]` Aspect `1:1..32:9`, `[ENH]` Res `Auto/1080p/1440p/4K/21:9/32:9`, `[ENH]` Wide Wings, *scanlines*, tela cheia, mudo, Mini HUD e `Reset Display Defaults`).
+  - Ao abrir o aplicativo SDL3 interativamente, um modal inicial permite escolher **PURE (ORIGINAL)** (desliga todas as adições, libera o buffer de rewind e bloqueia completamente `F1`, `L1 + R1` e atalhos extras para jogar exatamente como no hardware original) ou **ENHANCED** (padrão neste ramo — inicia em campo `21:9` com câmera parada em `560×240`, use `--no-wide-static-camera` para reverter).
+  - Em modo **Enhanced**, `F1` (ou `L1 + R1` no controle PlayStation) abre o menu visual sobre o vídeo SDL3 (selo `[ENHANCED]`) com 4 abas: `GAME` (Modo `Pure`/`Enhanced`, `Slot 0..3` com miniatura `64×60`), `MODS` (`[ENH]` 2 Caças + vidas, cheats/estágio `1..24`, HUD ao vivo), `CTRL` (remap PlayStation/teclado com swap, preset, zona morta `0.05..0.85`, SOCD e auto-save) e `DISP` (Integer Scale, `[ENH]` Aspect `1:1..32:9`, `[ENH]` Res `Auto/1080p/1440p/4K/21:9/32:9`, **`[ENH]` `21:9 StaticCam`**, `[ENH]` Wide Wings, *scanlines*, tela cheia, mudo, Mini HUD e `Reset Display Defaults`).
   - Troca automaticamente (`swap`) em caso de colisão dentro do perfil, bloqueia teclas reservadas do host (`Escape`, `F1..F12`), permite cancelar captura com `Esc` ou `Circle`, e `F12` restaura os padrões persistindo o arquivo.
 
-### Matriz de Testes Verificada (`test_skyburner.c` — CTest `6/6`)
+### Matriz de Testes Verificada (`test_skyburner.c` — CTest `7/7`)
 
 | Área Coberta | Cenários Verificados | Resultado |
 | :--- | :--- | :--- |
 | Identidade da ROM e Controles Canônicos | ROM Japan vs USA `Unl`, ausente, SOCD OFF/ON, desconexão sem botão preso | Passou |
 | Remapeamento & Persistência | Padrões PlayStation/teclado, bloqueio de `Escape`/`F6`, conflito sem swap vs com swap (`Z <-> X`, `R1 <-> L2`), preset `arcade_triggers`, round-trip em disco e rejeição transacional de `version=99` | Passou |
-| Menu In-Game, Startup Mode e Vídeo | Modal inicial `PURE`/`ENHANCED` + bloqueio total no Pure, navegação/wraps nas 4 abas (`Mode`, `Co-op`, `Aspect`, `Resolution`, `Wide Wings`, `Reset Display Defaults`), persistência transacional `host_config` (`4K`/`21:9`/`32:9`), cancelamento `Circle`/`Esc`, inspeção `Slot 0..3`, miniatura `64×60`, rejeição CRC32 | Passou |
-| Co-op 2 Caças `[ENH]` | Desligado por padrão (`hash=0`), voo/Vulcan/mísseis do P2, congelamento na pausa + segurança HUD CHR, composição Wingman CHR-ROM, determinismo entre execuções, round-trip savestate v3 + guarda Pure/Enhanced e retorno bit-a-bit ao Pure | Passou |
+| Menu In-Game, Startup Mode e Vídeo | Modal inicial `PURE`/`ENHANCED` + bloqueio total no Pure, navegação/wraps nas 4 abas (`Mode`, `Co-op`, `Aspect`, `Resolution`, `21:9 StaticCam`, `Wide Wings`, `Reset Display Defaults`), persistência transacional `host_config` (`21:9` Static Cam padrão / `1680×720` Auto / `4K` / `32:9`), cancelamento `Circle`/`Esc`, inspeção `Slot 0..3`, miniatura `64×60`, rejeição CRC32 | Passou |
+| Co-op 2 Caças & `21:9` Câmera Parada `[ENH]` | Desligado por padrão (`hash=0`), voo amplo `560×240` (`[-120..376]`), invariantes de câmera estática (`$D0/$E8/$FC/$FD`), isolamento no Cânion 9, pausa + segurança HUD CHR, composição `560×240` por toda a largura útil, determinismo, round-trip `"SBST"` v4 + guarda Pure/Enhanced e retorno bit-a-bit ao Pure | Passou |
 | Rollback Netplay (`"SBNP"` v1) | Handshake estrito (`cheats_config_hash()`, ROM, build, SOCD, hooks, colisão de assento), travas de política online, codec CRC32, convergência bit a bit de 2 pares sob latência+jitter+perda de pacotes e detecção de desync via `SYNC_CHECK` | Passou |
 | Rewind Ring Buffer | Memória contígua (`120 × slot_size`), wraparound após 180 frames (`count == 120`), volta determinística para o frame 90 e re-simulação bit a bit até 180, recusa segura em buffer vazio | Passou |
 | Reverse Engineering & Cheats | Cheats desligados por padrão (`hash=0`), rejeição de `$2000` / duplicata / código inválido, freeze reversível (`0x12 -> 0x99 -> 0x12`), **Mísseis Infinitos** (`$BD=70`), **Invulnerabilidade** (`$D9F0` + cânion `$E14C`), **Vidas Infinitas** (`$E1F1`), **Seleção de Estágio** (`$DD12`), rejeição de `.sbs`/`.sbr` com `cheats_hash` diferente e paridade stock exata após desligar | Passou |
-| Smokes SDL3 & Mesen 2.2.1 | `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke` (`2-Jet` + `21:9` + `4K`) e `skyburner_mesen_fidelity` (5 cenários: **0 diffs** finais em RAM/OAM/CIRAM/Paleta e `fb.bin`, `100%` framebuffer pós-init e registradores APU) | Passou |
+| Smokes SDL3 & Mesen 2.2.1 | `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke` (`2-Jet` + `21:9` + `4K`), `skyburner_sdl3_wide219_smoke` (`560×240` útil) e `skyburner_mesen_fidelity` (5 cenários: **0 diffs** finais em RAM/OAM/CIRAM/Paleta e `fb.bin`, `100%` framebuffer pós-init e registradores APU) | Passou |

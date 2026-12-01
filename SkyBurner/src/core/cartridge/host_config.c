@@ -51,9 +51,10 @@ void host_config_set_defaults(SkyburnerHostConfig *cfg) {
     cfg->coop_lives_policy = 0;
     cfg->integer_scale = false;
     cfg->aspect_4_3 = false;
-    cfg->aspect_mode = SB_ASPECT_1_1;
+    cfg->aspect_mode = SB_ASPECT_21_9;
     cfg->resolution_preset = SB_RES_AUTO;
-    cfg->ultrawide_wings = true;
+    cfg->ultrawide_wings = false;
+    cfg->wide_static_camera = true;
     cfg->scanlines = SB_SCANLINES_OFF;
     cfg->hud_banner = false;
     cfg->audio_muted = false;
@@ -195,6 +196,29 @@ void host_config_resolution_dims(SkyburnerResolutionPreset preset, int scale, in
     if (out_h) *out_h = h;
 }
 
+void host_config_resolution_dims_for_aspect(SkyburnerResolutionPreset preset, SkyburnerAspectMode aspect,
+                                            int scale, bool extended, int *out_w, int *out_h) {
+    if (preset != SB_RES_AUTO) {
+        host_config_resolution_dims(preset, scale, out_w, out_h);
+        return;
+    }
+    if (scale < 1) scale = 1;
+    if (scale > 6) scale = 6;
+    int lw = 256;
+    if (extended) {
+        switch (aspect) {
+        case SB_ASPECT_4_3:  lw = 320; break;
+        case SB_ASPECT_16_9: lw = 426; break;
+        case SB_ASPECT_21_9: lw = 560; break;
+        case SB_ASPECT_32_9: lw = 852; break;
+        case SB_ASPECT_1_1:
+        default:             lw = 256; break;
+        }
+    }
+    if (out_w) *out_w = lw * scale;
+    if (out_h) *out_h = 240 * scale;
+}
+
 bool host_config_parse_coop_lives(const char *name, int *out_policy) {
     if (!name || !out_policy) return false;
     if (ci_cmp(name, "shared") == 0 || strcmp(name, "0") == 0) {
@@ -243,6 +267,7 @@ bool host_config_save_file(const SkyburnerHostConfig *cfg, const char *path,
     fprintf(fp, "aspect_mode=%s\n", host_config_aspect_key(amode));
     fprintf(fp, "resolution=%s\n", host_config_resolution_key(rpreset));
     fprintf(fp, "ultrawide_wings=%d\n", cfg->ultrawide_wings ? 1 : 0);
+    fprintf(fp, "wide_static_camera=%d\n", cfg->wide_static_camera ? 1 : 0);
     fprintf(fp, "scanlines=%s\n", host_config_scanlines_key(cfg->scanlines));
     fprintf(fp, "hud_banner=%d\n", cfg->hud_banner ? 1 : 0);
     fprintf(fp, "audio_muted=%d\n", cfg->audio_muted ? 1 : 0);
@@ -355,6 +380,12 @@ bool host_config_load_file(const char *path, SkyburnerHostConfig *out_cfg,
             if (!parse_bool_token(v, &tmp.ultrawide_wings)) {
                 fclose(fp);
                 set_err(err_buf, err_cap, "Invalid boolean for ultrawide_wings.");
+                return false;
+            }
+        } else if (strcmp(k, "wide_static_camera") == 0) {
+            if (!parse_bool_token(v, &tmp.wide_static_camera)) {
+                fclose(fp);
+                set_err(err_buf, err_cap, "Invalid boolean for wide_static_camera.");
                 return false;
             }
         } else if (strcmp(k, "scanlines") == 0) {

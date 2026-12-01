@@ -35,6 +35,7 @@ typedef struct {
     SkyburnerAspectMode aspect_mode;
     SkyburnerResolutionPreset resolution_preset;
     bool ultrawide_wings;
+    bool wide_static_camera;
     SkyburnerScanlineMode scanlines;
     bool hud_banner;
     bool settings_persistent;

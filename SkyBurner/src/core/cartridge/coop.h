@@ -32,6 +32,9 @@ typedef struct {
     uint8_t start_y;
     uint8_t target_x;
     uint8_t target_y;
+    int16_t wide_x;
+    int16_t wide_start_x;
+    int16_t wide_target_x;
     uint8_t age;
     uint8_t max_age;
 } SkyburnerP2VulcanShot;
@@ -46,6 +49,9 @@ typedef struct {
     uint8_t start_y;
     uint8_t target_x;
     uint8_t target_y;
+    int16_t wide_x;
+    int16_t wide_start_x;
+    int16_t wide_target_x;
     uint8_t age;
     uint8_t max_age;
 } SkyburnerP2Missile;
@@ -59,9 +65,11 @@ typedef struct {
     SkyburnerP2FlightState state;
     uint8_t x;
     uint8_t y;
+    int16_t wide_x;
     uint8_t pose;
     uint8_t reticle_x;
     uint8_t reticle_y;
+    int16_t wide_reticle_x;
     uint8_t lives;
     uint8_t missiles;
     uint32_t kills;
@@ -95,6 +103,7 @@ uint32_t coop_config_hash(void);
 
 void coop_step_frame(void);
 void coop_composite_framebuffer(const uint32_t *src_256x240, uint32_t *dst_256x240);
+void coop_composite_wide_560x240(uint32_t *dst_560x240);
 
 #ifdef __cplusplus
 }

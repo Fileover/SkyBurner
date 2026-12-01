@@ -19,17 +19,17 @@ SkyBurner/
 │   │   └── generated/               # skyburner_cyc*.c (15 bancos de 4 KiB, 11.621 instruções)
 │   ├── core/
 │   │   ├── cpu/                     # cpu6502_core.c, cpu6502_interp.c, cyc_hooks_rt.c/.h, cyc_trace_rt.c
-│   │   ├── ppu/                     # ppu.c/.h (framebuffer 256×240 ARGB8888, Sprite 0 Hit, CHR-ROM NT, mirror $3F10/$14/$18/$1C)
+│   │   ├── ppu/                     # ppu.c/.h (framebuffer 256×240 + captura ampla 560×240 opcional, Sprite 0 Hit, CHR-ROM NT, mirror $3F10/$14/$18/$1C)
 │   │   ├── apu/                     # apu.c/.h (2A03 5 canais + mixer não-linear + 48 kHz F32)
-│   │   └── cartridge/               # rom_identity, mapper_sunsoft4, controller_input, input_config, host_config, menu_state, machine, cheats, coop, savestate, rewind, replay, netplay
+│   │   └── cartridge/               # rom_identity, mapper_sunsoft4, controller_input, input_config, host_config, menu_state, machine, cheats, coop, wide_playfield, savestate, rewind, replay, netplay
 │   └── platform/sdl3/
 │       ├── platform_sdl3.h          # Contratos da camada SDL3
-│       ├── window.c                 # Janela HiDPI redimensionável, presets 1080p/1440p/4K/21:9/32:9, fullscreen (F11), status + HUD no título
-│       ├── video.c                  # Renderer SDL3, 256×240 ARGB8888, composição 2-Jet, 1:1 Pure e Extended 4:3/16:9/21:9/32:9, asas de horizonte e scanlines
-│       ├── overlay.c/.h             # Modal inicial Pure/Enhanced + overlay in-game (F1 / L1+R1), selos [PURE]/[ENHANCED], 4 abas, miniaturas 64×60, radar tático/P2 e Mini HUD
+│       ├── window.c                 # Janela HiDPI redimensionável, Auto 21:9 (1680×720) e presets 1080p/1440p/4K/21:9/32:9, fullscreen (F11), status + HUD no título
+│       ├── video.c                  # Renderer SDL3, 256×240 Pure, 560×240 Câmera Parada 21:9 em tela útil, composição 2-Jet e Extended 4:3/16:9/21:9/32:9 + scanlines
+│       ├── overlay.c/.h             # Modal inicial Pure/Enhanced + overlay in-game (F1 / L1+R1), selos [PURE]/[ENHANCED], 4 abas, miniaturas 64×60, painéis táticos e Mini HUD
 │       ├── audio.c                  # SDL3 AudioStream F32 48 kHz, controle de fila, clear (rewind) e mute (M)
 │       ├── input.c                  # Teclado (P1 + P2) + até 4 gamepads SDL3 (PlayStation <-> teclado, zona morta, bloqueio Pure/startup + bind visual)
-│       └── main.c                   # App jogável (~60.0988 Hz), `--pure`/`--enhanced`/`--extended`, `--startup-smoke`, `--headless`, `--sdl-check`, `--menu-smoke`, `--netplay-selftest`, `skyburner_settings.cfg`
+│       └── main.c                   # App jogável (~60.0988 Hz), `--pure`/`--enhanced`/`--extended`, `--wide-static-camera`, `--startup-smoke`, `--headless`, `--sdl-check`, `--menu-smoke`, `--netplay-selftest`, `skyburner_settings.cfg`
 ├── assets/
 ├── external/SDL/                    # SDK oficial SDL3 3.4.20 para MinGW-w64
 ├── scripts/
@@ -68,21 +68,22 @@ Com a varredura automatizada em [`harvest_seeds.py`](../../SkyBurner/scripts/har
 
 ## 3. Save States (`.sbs`), Rewind, Replays (`.sbr`), Preferências e Netplay
 
-- **Save State (`"SBST"` v3 — [`savestate.h`](../../SkyBurner/src/core/cartridge/savestate.h), [`savestate.c`](../../SkyBurner/src/core/cartridge/savestate.c))**:
-  - Serializa todo o estado que afeta a simulação futura sem incluir bytes da ROM, incluindo `SkyburnerCoopState`.
-  - **Carregamento transacional**: valida tamanho, magic, versão (`3`), CRC32 do payload, SHA-256/CRC32 da ROM, hashes de recompilação (`cyc_native_prg_hash` / `cyc_native_cart_hash`), política `socd_neutral` e `cheats_config_hash()` (que mistura `coop_config_hash()` quando 2-Jet `[EXT]` está ativo) antes de modificar a máquina ativa.
+- **Save State (`"SBST"` v4 — [`savestate.h`](../../SkyBurner/src/core/cartridge/savestate.h), [`savestate.c`](../../SkyBurner/src/core/cartridge/savestate.c))**:
+  - Serializa todo o estado que afeta a simulação futura sem incluir bytes da ROM, incluindo `SkyburnerCoopState` e `SkyburnerWidePlayfieldState`.
+  - **Carregamento transacional**: valida tamanho, magic, versão (`4`), CRC32 do payload, SHA-256/CRC32 da ROM, hashes de recompilação (`cyc_native_prg_hash` / `cyc_native_cart_hash`), política `socd_neutral` e `cheats_config_hash()` (que mistura `coop_config_hash()` e `wide_playfield_config_hash()` quando ativos) antes de modificar a máquina ativa.
   - **Multi-slot + Inspeção (`Slot 0..3`)**: `savestate_inspect_file()` extrai metadados e gera miniatura **`64×60` ARGB8888** diretamente do `ppu.framebuffer` salvo — **sem gravar bytes da ROM**.
   - Atalhos diretos SDL3: `F6` salva o slot selecionado e `F9` carrega o slot selecionado (`skyburner_slot0..3.sbs`), além da aba `GAME` no menu `F1`/`L1+R1`. CLI: `--save-state` / `--load-state`.
 - **Rewind em Memória ([`rewind.h`](../../SkyBurner/src/core/cartridge/rewind.h), [`rewind.c`](../../SkyBurner/src/core/cartridge/rewind.c))**:
-  - Ring buffer contíguo reutilizando snapshots `"SBST"` v3 (padrão SDL3: `300` slots, `stride = 2`), com atalho segurado `Backspace` / `L2` e bloqueio automático durante gravação de replay.
+  - Ring buffer contíguo reutilizando snapshots `"SBST"` v4 (padrão SDL3: `300` slots, `stride = 2`), com atalho segurado `Backspace` / `L2` e bloqueio automático durante gravação de replay.
 - **Replay Determinístico (`"SBRP"` v2 — [`replay.h`](../../SkyBurner/src/core/cartridge/replay.h), [`replay.c`](../../SkyBurner/src/core/cartridge/replay.c))**:
   - Grava `(p1, p2)` indexados por frame + checkpoints periódicos (`frame`, `state_digest`, `fb_crc32`), validando identidade de ROM/build/SOCD/`cheats_hash` e CRC32 do payload.
   - Atalho SDL3: `F7` inicia/finaliza gravação em `skyburner_replay.sbr`. CLI: `--record-replay` / `--play-replay`.
-- **Seletor Inicial Pure vs. Enhanced, 2 Caças Co-op e Suporte 4K / Ultrawide**:
-  - **Modal Inicial e Bloqueio Pure**: Ao abrir o aplicativo interativo, o overlay exibe **PURE (ORIGINAL)** (desliga todas as opções, libera o buffer de rewind e bloqueia `F1`/`L1+R1` e atalhos extras para jogar como no console original com paridade `0x7DD215DB` / `0x7BB9121747BBBD2D`) e **ENHANCED** (libera os recursos `[ENH]`, slots, rewind e menu `F1`/`L1+R1`). As flags `--pure` e `--enhanced` (alias `--extended`) iniciam diretamente.
-  - **Co-op de 2 Caças `[EXT]` ([`coop.h`](../../SkyBurner/src/core/cartridge/coop.h), [`coop.c`](../../SkyBurner/src/core/cartridge/coop.c))**: caça Wingman P2 independente lido determinísticamente de `$4017` / teclado P2, disparando canhões Vulcan e mísseis teleguiados contra os slots reais `$0400+` e renderizando sprites F-14 autênticos do Banco 7 (`$CF86`) + CHR-ROM em paleta Wingman Azul/Ciano (vidas `Shared`/`Independent`).
-  - **Apresentação Estendida 4K, `21:9` e `32:9` (`window.c`, `video.c`, `overlay.c`)**: presets HiDPI (`1080p`, `1440p`, `4K UHD 3840×2160`, `21:9 2560×1080 / 3440×1440`, `32:9 3840×1080 / 5120×1440`) e proporções lógicas (`1:1`, `4:3`, `16:9`, `21:9`, `32:9`). Como *After Burner* usa nametables CHR-ROM com scroll horizontal `$FD = 0` (sem tiles ocultos fora de `256×240`), o viewport central fica nítido sem esticamento e as laterais exibem extensão cromática do horizonte por scanline + radar tático e painel P2.
-  - **Preferências Persistentes (`host_config`)**: salva/carrega opcionalmente (`skyburner_settings.cfg`) `extended_mode`, `coop_2jets`, `coop_lives`, `integer_scale`, `aspect_mode`, `resolution`, `ultrawide_wings`, `scanlines`, `hud_banner`, `audio_muted`, `fullscreen` e `window_scale`, com botão `Reset Display Defaults` na aba `DISP`.
+- **Seletor Inicial Pure vs. Enhanced, Campo `21:9` Câmera Parada, 2 Caças Co-op e Suporte 4K / Ultrawide**:
+  - **Modal Inicial e Bloqueio Pure**: Ao abrir o aplicativo interativo, o overlay exibe **PURE (ORIGINAL)** (desliga todas as opções, libera o buffer de rewind e bloqueia `F1`/`L1+R1` e atalhos extras para jogar como no console original com paridade `0x7DD215DB` / `0x7BB9121747BBBD2D`) e **ENHANCED** (cursor padrão — inicia em campo `21:9` com câmera parada em `560×240` e libera recursos `[ENH]`, slots, rewind e menu `F1`/`L1+R1`). As flags `--pure` e `--enhanced` (alias `--extended`) iniciam diretamente.
+  - **Campo de Jogo Completo `21:9` com Câmera Parada `[EXT]` ([`wide_playfield.h`](../../SkyBurner/src/core/cartridge/wide_playfield.h), [`wide_playfield.c`](../../SkyBurner/src/core/cartridge/wide_playfield.c))**: Remove o recorte esquerdo de 8px na renderização ampla (`render_wide_scanline` em `ppu.c`) preenchendo `560×240` contínuos, trava rolagem/scroll da câmera (`$D0=0`, `$E8=$DF=$FC=$68`, `$FD=0`) via hook `0xD9F0` durante combate (`$DDB1`), distribui ondas `$0400+` em `[-112..368]` e simula voo em 16 bits (`[-120..376]`), mira/lock-on, canhões Vulcan, mísseis teleguiados, colisão no Banco 0 (`$92D8`) e composição direta dos metasprites (Bancos 0/6/7) por todos os `560` pixels úteis (preservando decolagem, reabastecimento, pista e cânion `512px`).
+  - **Co-op de 2 Caças `[EXT]` ([`coop.h`](../../SkyBurner/src/core/cartridge/coop.h), [`coop.c`](../../SkyBurner/src/core/cartridge/coop.c))**: caça Wingman P2 independente lido determinísticamente de `$4017` / teclado P2, disparando canhões Vulcan e mísseis teleguiados contra os slots reais `$0400+` e renderizando sprites F-14 autênticos do Banco 7 (`$CF86`) + CHR-ROM em paleta Wingman Azul/Ciano tanto em `256×240` quanto em `560×240` (vidas `Shared`/`Independent`).
+  - **Apresentação Estendida 4K, `21:9` e `32:9` (`window.c`, `video.c`, `overlay.c`)**: presets HiDPI (`Auto` = `1680×720` em `21:9` escala 3, `1080p`, `1440p`, `4K UHD 3840×2160`, `21:9 2560×1080 / 3440×1440`, `32:9 3840×1080 / 5120×1440`) e proporções lógicas (`1:1`, `4:3`, `16:9`, `21:9`, `32:9`).
+  - **Preferências Persistentes (`host_config`)**: salva/carrega opcionalmente (`skyburner_settings.cfg`) `extended_mode`, `coop_2jets`, `coop_lives`, `integer_scale`, `aspect_mode` (padrão `21:9`), `resolution`, `ultrawide_wings` (padrão `false`), `wide_static_camera` (padrão `true`), `scanlines`, `hud_banner`, `audio_muted`, `fullscreen` e `window_scale`, com botão `Reset Display Defaults` na aba `DISP`.
 - **Núcleo Determinístico de Rollback Netplay ([`netplay.h`](../../SkyBurner/src/core/cartridge/netplay.h), [`netplay.c`](../../SkyBurner/src/core/cartridge/netplay.c))**:
   - Protocolo binário `"SBNP"` v1 (`HELLO`, `HELLO_ACK`, `INPUT` com redundância de até `8` frames, `SYNC_CHECK` periódico com `state_digest` + `fb_crc32` + `cheats_hash`, e `DISCONNECT`), validado por CRC32 e limites estritos de tamanho.
   - **Handshake estrito antes da partida**: valida versão de protocolo, `recomp_prg_hash` / `recomp_cart_hash`, SHA-256 e CRCs de PRG/CHR da ROM, `cheats_config_hash()`, política `socd_neutral`, `hooks_enabled`, modo de jogo, contagem de jogadores (`2`), assentos sem colisão (`0 != 1`), `input_delay` (`0..8`) e `max_rollback` (`1..16`).
@@ -117,7 +118,7 @@ Com a varredura automatizada em [`harvest_seeds.py`](../../SkyBurner/scripts/har
 
 ## 5. Resultados Verificados e Limitações Conhecidas
 
-- **CTest (`ctest --test-dir .\SkyBurner\build --output-on-failure -V`)**: **`6/6` (`100% tests passed`)**: `skyburner_core_suite`, `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke` (`2-Jet` + `21:9` + `4K`) e `skyburner_mesen_fidelity`.
+- **CTest (`ctest --test-dir .\SkyBurner\build --output-on-failure -V`)**: **`7/7` (`100% tests passed`)**: `skyburner_core_suite` (incl. `test_wide_static_camera_21_9` e `"SBST"` v4), `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke` (`2-Jet` + `21:9` + `4K`), `skyburner_sdl3_wide219_smoke` (`560×240` tela cheia útil `21:9`) e `skyburner_mesen_fidelity`.
 - **Integridade das ROMs**: ambas as ROMs em `rom/` mantiveram os SHA-256 originais inalterados (`39EBF799...` e `2924C8F7...`).
 - **Pendências transparentes**:
   - A validação contra o `Mesen 2.2.1` ainda não automatiza comparação direta da forma de onda PCM mixada pós-filtro DC.

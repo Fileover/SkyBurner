@@ -7,7 +7,7 @@ static const int TAB_ITEM_COUNTS[SB_MENU_TAB_COUNT] = {
     9,  /* GAME */
     9,  /* MODS */
     13, /* CTRL */
-    10  /* DISP */
+    11  /* DISP */
 };
 
 static const char *TAB_LABELS[SB_MENU_TAB_COUNT] = {
@@ -286,9 +286,12 @@ static SkyburnerMenuCmd handle_tab_display(int cur, SkyburnerMenuNav nav) {
         }
         break;
     case 3:
-        if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_WIDE_WINGS;
+        if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_WIDE_STATIC_CAM;
         break;
     case 4:
+        if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_WIDE_WINGS;
+        break;
+    case 5:
         if (nav == SB_MENU_NAV_LEFT) {
             cmd.type = SB_MENU_CMD_CYCLE_SCANLINES;
             cmd.arg = -1;
@@ -297,19 +300,19 @@ static SkyburnerMenuCmd handle_tab_display(int cur, SkyburnerMenuNav nav) {
             cmd.arg = 1;
         }
         break;
-    case 5:
+    case 6:
         if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_FULLSCREEN;
         break;
-    case 6:
+    case 7:
         if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_MUTE;
         break;
-    case 7:
+    case 8:
         if (is_confirm || is_lr) cmd.type = SB_MENU_CMD_TOGGLE_HUD_BANNER;
         break;
-    case 8:
+    case 9:
         if (is_confirm) cmd.type = SB_MENU_CMD_CLEAR_REWIND;
         break;
-    case 9:
+    case 10:
         if (is_confirm) cmd.type = SB_MENU_CMD_RESET_DISPLAY;
         break;
     default:

@@ -2,6 +2,7 @@
 #include "coop.h"
 #include "cyc_hooks_rt.h"
 #include "machine.h"
+#include "wide_playfield.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -67,7 +68,8 @@ bool cheats_any_active(void) {
 
 uint32_t cheats_config_hash(void) {
     bool coop_on = coop_is_enabled();
-    if (!cheats_any_active() && !coop_on) return 0u;
+    bool wide_on = wide_playfield_is_enabled();
+    if (!cheats_any_active() && !coop_on && !wide_on) return 0u;
     uint32_t h = 0x811C9DC5u;
     h = fnv1a_byte(h, g_cfg.infinite_lives ? 1u : 0u);
     h = fnv1a_byte(h, g_cfg.infinite_missiles ? 1u : 0u);
@@ -89,12 +91,20 @@ uint32_t cheats_config_hash(void) {
         h = fnv1a_byte(h, (uint8_t)((ch >> 16) & 0xFFu));
         h = fnv1a_byte(h, (uint8_t)((ch >> 24) & 0xFFu));
     }
+    if (wide_on) {
+        uint32_t wh = wide_playfield_config_hash();
+        h = fnv1a_byte(h, (uint8_t)(wh & 0xFFu));
+        h = fnv1a_byte(h, (uint8_t)((wh >> 8) & 0xFFu));
+        h = fnv1a_byte(h, (uint8_t)((wh >> 16) & 0xFFu));
+        h = fnv1a_byte(h, (uint8_t)((wh >> 24) & 0xFFu));
+    }
     if (h == 0u) h = 1u;
     return h;
 }
 
 void cheats_sync_hooks(void) {
-    skyburner_hook_set_enabled("skyburner.gameplay.enemy_collision", g_cfg.invulnerable);
+    skyburner_hook_set_enabled("skyburner.gameplay.enemy_collision",
+                               g_cfg.invulnerable || wide_playfield_is_enabled());
     skyburner_hook_set_enabled("skyburner.gameplay.canyon_collision", g_cfg.invulnerable);
     skyburner_hook_set_enabled("skyburner.gameplay.stage_init", g_cfg.start_stage >= 2u);
     skyburner_hook_set_enabled("skyburner.gameplay.life_lost", g_cfg.infinite_lives);
@@ -466,6 +476,7 @@ int cheats_on_enemy_collision_hook(uint16_t pc, void *user_ctx) {
         g_sb.ram[AB_RAM_DEMO_FLAG] == 0u) {
         g_sb.ram[AB_RAM_COLLISION_FLAGS] |= 0x40u;
     }
+    wide_playfield_on_enemy_hook();
     return 0;
 }
 

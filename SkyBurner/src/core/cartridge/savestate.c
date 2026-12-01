@@ -8,6 +8,7 @@
 #include "game.h"
 #include "hw.h"
 #include "machine.h"
+#include "wide_playfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,6 +51,7 @@ typedef struct {
     uint32_t cyc_trace_cycle;
     uint64_t cyc_trace_hash;
     SkyburnerCoopState coop;
+    SkyburnerWidePlayfieldState wide;
 } SkyburnerSavePayload;
 
 static void set_err(char *err_buf, size_t err_cap, const char *msg) {
@@ -86,6 +88,7 @@ bool savestate_save_buffer(uint8_t *dst, size_t dst_cap, size_t *out_written) {
     payload.cyc_trace_cycle = cyc_trace_cycle;
     payload.cyc_trace_hash = cyc_trace_hash;
     payload.coop = *coop_get_state();
+    payload.wide = *wide_playfield_get_state();
 
     SkyburnerSaveHeader hdr;
     memset(&hdr, 0, sizeof(hdr));
@@ -181,6 +184,7 @@ bool savestate_load_buffer(const uint8_t *src, size_t src_len, char *err_buf, si
     cyc_trace_cycle = payload.cyc_trace_cycle;
     cyc_trace_hash = payload.cyc_trace_hash;
     coop_restore_state(&payload.coop);
+    wide_playfield_restore_state(&payload.wide);
     return true;
 }
 

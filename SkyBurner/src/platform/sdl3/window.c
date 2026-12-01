@@ -31,7 +31,8 @@ void sdl3_window_set_title(Sdl3Window *win, const char *title) {
     }
 }
 
-bool sdl3_window_apply_resolution(Sdl3Window *win, SkyburnerResolutionPreset preset, int scale) {
+bool sdl3_window_apply_resolution_for_aspect(Sdl3Window *win, SkyburnerResolutionPreset preset,
+                                             SkyburnerAspectMode aspect, int scale, bool extended) {
     if (!win || !win->window) return false;
     if (scale < 1) scale = 1;
     if (scale > 6) scale = 6;
@@ -41,7 +42,7 @@ bool sdl3_window_apply_resolution(Sdl3Window *win, SkyburnerResolutionPreset pre
     if (win->fullscreen) return true;
 
     int w = 0, h = 0;
-    host_config_resolution_dims(preset, scale, &w, &h);
+    host_config_resolution_dims_for_aspect(preset, aspect, scale, extended, &w, &h);
 
     SDL_DisplayID did = SDL_GetDisplayForWindow(win->window);
     SDL_Rect bounds;
@@ -62,6 +63,10 @@ bool sdl3_window_apply_resolution(Sdl3Window *win, SkyburnerResolutionPreset pre
     }
     SDL_SetWindowPosition(win->window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     return true;
+}
+
+bool sdl3_window_apply_resolution(Sdl3Window *win, SkyburnerResolutionPreset preset, int scale) {
+    return sdl3_window_apply_resolution_for_aspect(win, preset, SB_ASPECT_1_1, scale, false);
 }
 
 void sdl3_window_toggle_fullscreen(Sdl3Window *win) {

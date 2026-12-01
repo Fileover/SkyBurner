@@ -13,6 +13,18 @@ static const uint32_t NTSC_PALETTE[64] = {
     0xFFE4E594u, 0xFFCFEF96u, 0xFFBDF4ABu, 0xFFB3F3CCu, 0xFFB5EBF2u, 0xFFB8B8B8u, 0xFF000000u, 0xFF000000u,
 };
 
+static uint32_t *g_wide_bg_dst = NULL;
+static PpuWideBgModeCallback g_wide_bg_mode_cb = NULL;
+
+uint32_t ppu_ntsc_color(uint8_t nes_color) {
+    return NTSC_PALETTE[nes_color & 0x3Fu];
+}
+
+void ppu_set_wide_bg_target(uint32_t *dst_560x240, PpuWideBgModeCallback mode_cb) {
+    g_wide_bg_dst = dst_560x240;
+    g_wide_bg_mode_cb = mode_cb;
+}
+
 static void update_nmi(NesPpu *p, PpuNmiCallback nmi_cb) {
     bool asserted = ((p->ppustatus & 0x80u) != 0) && ((p->ppuctrl & 0x80u) != 0);
     if (nmi_cb) nmi_cb(asserted);
@@ -92,19 +104,8 @@ static void eval_scanline_sprites(NesPpu *p, int scanline) {
     }
 }
 
-static uint8_t sample_bg_pixel(const NesPpu *p, const Sunsoft4State *mapper,
-                               const SkyburnerRom *rom, int x, uint8_t *out_pal) {
-    if ((p->ppumask & 0x08u) == 0) {
-        *out_pal = 0;
-        return 0;
-    }
-    if (x < 8 && (p->ppumask & 0x02u) == 0) {
-        *out_pal = 0;
-        return 0;
-    }
-
-    uint16_t base_x = (uint16_t)(((p->v & 0x001Fu) << 3) | p->fine_x | (((p->v >> 10) & 1u) << 8));
-    uint16_t total_x = (uint16_t)((base_x + (uint16_t)x) & 511u);
+static uint8_t sample_bg_pixel_at(const NesPpu *p, const Sunsoft4State *mapper,
+                                  const SkyburnerRom *rom, uint16_t total_x, uint8_t *out_pal) {
     uint16_t nt_x = (uint16_t)((total_x >> 8) & 1u);
     uint16_t coarse_x = (uint16_t)((total_x >> 3) & 0x1Fu);
     int fine_x_px = (int)(total_x & 7u);
@@ -128,6 +129,79 @@ static uint8_t sample_bg_pixel(const NesPpu *p, const Sunsoft4State *mapper,
     uint8_t hi = ppu_bus_read(p, mapper, rom, (uint16_t)(pat_addr + 8u));
     int bit = 7 - fine_x_px;
     return (uint8_t)(((lo >> bit) & 1u) | (((hi >> bit) & 1u) << 1));
+}
+
+static uint8_t sample_bg_pixel(const NesPpu *p, const Sunsoft4State *mapper,
+                               const SkyburnerRom *rom, int x, uint8_t *out_pal) {
+    if ((p->ppumask & 0x08u) == 0) {
+        *out_pal = 0;
+        return 0;
+    }
+    if (x < 8 && (p->ppumask & 0x02u) == 0) {
+        *out_pal = 0;
+        return 0;
+    }
+
+    uint16_t base_x = (uint16_t)(((p->v & 0x001Fu) << 3) | p->fine_x | (((p->v >> 10) & 1u) << 8));
+    uint16_t total_x = (uint16_t)((base_x + (uint16_t)x) & 511u);
+    return sample_bg_pixel_at(p, mapper, rom, total_x, out_pal);
+}
+
+static void render_wide_scanline(const NesPpu *p, const Sunsoft4State *mapper,
+                                 const SkyburnerRom *rom, int scanline) {
+    if (!g_wide_bg_dst || !g_wide_bg_mode_cb || (unsigned)scanline >= NES_PPU_HEIGHT) return;
+    PpuWideBgMode mode = g_wide_bg_mode_cb(scanline);
+    uint32_t *dst_row = g_wide_bg_dst + scanline * SKYBURNER_WIDE_WIDTH;
+    const uint32_t *src_row = p->framebuffer + scanline * NES_PPU_WIDTH;
+
+    if (mode == PPU_WIDE_BG_NONE) {
+        for (int wx = 0; wx < SKYBURNER_WIDE_WIDTH; ++wx) dst_row[wx] = 0xFF000000u;
+        return;
+    }
+
+    if (mode == PPU_WIDE_BG_CENTERED_EDGE) {
+        uint32_t edge_l = src_row[8];
+        uint32_t edge_r = src_row[NES_PPU_WIDTH - 9];
+        for (int wx = 0; wx < SKYBURNER_WIDE_OFFSET_X; ++wx) dst_row[wx] = edge_l;
+        memcpy(dst_row + SKYBURNER_WIDE_OFFSET_X, src_row, NES_PPU_WIDTH * sizeof(uint32_t));
+        for (int wx = SKYBURNER_WIDE_OFFSET_X + NES_PPU_WIDTH; wx < SKYBURNER_WIDE_WIDTH; ++wx) {
+            dst_row[wx] = edge_r;
+        }
+        return;
+    }
+
+    if ((p->ppumask & 0x08u) == 0u) {
+        uint32_t bg0 = NTSC_PALETTE[p->palette[0] & 0x3Fu];
+        for (int wx = 0; wx < SKYBURNER_WIDE_WIDTH; ++wx) dst_row[wx] = bg0;
+        return;
+    }
+
+    if (mode == PPU_WIDE_BG_CANYON_512) {
+        for (int wx = 24; wx < 24 + 512; ++wx) {
+            uint8_t bg_pal = 0;
+            uint16_t tx = (uint16_t)((wx - 24) & 511);
+            uint8_t bg_px = sample_bg_pixel_at(p, mapper, rom, tx, &bg_pal);
+            uint8_t pal_idx = (bg_px == 0) ? 0u : (uint8_t)((bg_pal << 2) | bg_px);
+            dst_row[wx] = NTSC_PALETTE[p->palette[pal_idx & 0x1Fu] & 0x3Fu];
+        }
+        uint32_t cl = dst_row[24];
+        uint32_t cr = dst_row[24 + 511];
+        for (int wx = 0; wx < 24; ++wx) dst_row[wx] = cl;
+        for (int wx = 24 + 512; wx < SKYBURNER_WIDE_WIDTH; ++wx) dst_row[wx] = cr;
+        return;
+    }
+
+    /* PPU_WIDE_BG_SEAMLESS_TILE: unclipped seamless 256px horizontal repetition across 560px. */
+    uint16_t base_x = (uint16_t)(((p->v & 0x001Fu) << 3) | p->fine_x | (((p->v >> 10) & 1u) << 8));
+    for (int wx = 0; wx < SKYBURNER_WIDE_WIDTH; ++wx) {
+        int gx = wx - SKYBURNER_WIDE_OFFSET_X;
+        uint16_t x256 = (uint16_t)((unsigned)gx & 255u);
+        uint16_t tx = (uint16_t)((base_x + x256) & 511u);
+        uint8_t bg_pal = 0;
+        uint8_t bg_px = sample_bg_pixel_at(p, mapper, rom, tx, &bg_pal);
+        uint8_t pal_idx = (bg_px == 0) ? 0u : (uint8_t)((bg_pal << 2) | bg_px);
+        dst_row[wx] = NTSC_PALETTE[p->palette[pal_idx & 0x1Fu] & 0x3Fu];
+    }
 }
 
 static uint8_t sample_sprite_pixel(const NesPpu *p, const Sunsoft4State *mapper,
@@ -305,6 +379,9 @@ void ppu_step_dot(NesPpu *p, const Sunsoft4State *mapper, const SkyburnerRom *ro
             eval_scanline_sprites(p, p->scanline);
         } else if (p->dot >= 1 && p->dot <= 256) {
             render_visible_pixel(p, mapper, rom, p->scanline, p->dot - 1);
+            if (p->dot == 256 && g_wide_bg_dst && g_wide_bg_mode_cb) {
+                render_wide_scanline(p, mapper, rom, p->scanline);
+            }
         }
         if ((p->ppumask & 0x18u) != 0) {
             if (p->dot == 256) {

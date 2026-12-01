@@ -1,6 +1,7 @@
 #include "machine.h"
 #include "cheats.h"
 #include "coop.h"
+#include "wide_playfield.h"
 #include "cpu6502.h"
 #include "cyc_hooks_rt.h"
 #include "cyc_trace.h"
@@ -337,6 +338,7 @@ void machine_reset(bool socd_neutral, bool trace_enabled) {
 
     cheats_reset_runtime_backups();
     coop_reset_runtime();
+    wide_playfield_reset_runtime();
     cpu_power_on();
 }
 
@@ -418,6 +420,7 @@ bool machine_step_frame_observed(int observe_line, void (*on_observe)(void *ctx)
     cyc_hooks_frame_end();
     if (cpu.jammed) return false;
     cheats_apply_frame();
+    wide_playfield_step_frame();
     coop_step_frame();
     g_sb.stats.frames_executed++;
     return true;
@@ -489,6 +492,9 @@ uint64_t machine_state_digest(void) {
     h = cyc_trace_mix(h, g_sb.input.seats[1].effective_buttons);
     if (coop_is_enabled()) {
         h = mix_buf(h, coop_get_state(), sizeof(SkyburnerCoopState));
+    }
+    if (wide_playfield_is_enabled()) {
+        h = mix_buf(h, wide_playfield_get_state(), sizeof(SkyburnerWidePlayfieldState));
     }
     return h;
 }

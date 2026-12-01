@@ -11,6 +11,17 @@ extern "C" {
 
 #define NES_PPU_WIDTH  256
 #define NES_PPU_HEIGHT 240
+#define SKYBURNER_WIDE_WIDTH    560
+#define SKYBURNER_WIDE_OFFSET_X 152
+
+typedef enum {
+    PPU_WIDE_BG_NONE = 0,
+    PPU_WIDE_BG_CENTERED_EDGE,
+    PPU_WIDE_BG_SEAMLESS_TILE,
+    PPU_WIDE_BG_CANYON_512
+} PpuWideBgMode;
+
+typedef PpuWideBgMode (*PpuWideBgModeCallback)(int scanline);
 
 typedef struct {
     uint8_t y;
@@ -49,6 +60,8 @@ typedef struct {
 typedef void (*PpuNmiCallback)(bool asserted);
 
 void ppu_reset(NesPpu *p);
+uint32_t ppu_ntsc_color(uint8_t nes_color);
+void ppu_set_wide_bg_target(uint32_t *dst_560x240, PpuWideBgModeCallback mode_cb);
 uint8_t ppu_reg_read(NesPpu *p, const Sunsoft4State *mapper, const SkyburnerRom *rom,
                      uint16_t addr, PpuNmiCallback nmi_cb);
 void ppu_reg_write(NesPpu *p, const Sunsoft4State *mapper, uint16_t addr, uint8_t val,

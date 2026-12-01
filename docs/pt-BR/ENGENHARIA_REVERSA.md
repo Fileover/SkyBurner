@@ -94,11 +94,14 @@ Registro técnico das evidências obtidas por inspeção binária, disassembly e
 *(Obs.: a rotina `$C4FC` do próprio jogo troca internamente os bits de `A` e `B` em `$F5`; o mapa de RAM de gameplay e todos os 6 hooks verificados no Banco 7 em [`SkyBurner/src/recomp/game.toml`](../../SkyBurner/src/recomp/game.toml) estão detalhados em [`docs/pt-BR/MAPA_RAM_E_MODS.md`](./MAPA_RAM_E_MODS.md).)*
 
 - **Horizonte Sunsoft-4 & Constatações para Ultrawide (`$C000/$D000` e Scroll X `$FD`)**:
-  - Durante o voo ativo, *After Burner* programa `$E000 = $11` (nametable em CHR-ROM + espelhamento horizontal) e alterna `$C000/$D000` entre quadros pré-renderizados de inclinação, mantendo o Scroll X de PPU (`$FD`) em `0`. Por usar apenas uma faixa horizontal de `256px` espelhada, **não existem tiles ocultos além de `256×240`**. Assim, os modos `[EXT]` `16:9`/`21:9`/`32:9` preservam o núcleo central sem distorção/esticamento, emoldurado por asas cromáticas amostradas do horizonte + radar tático e telemetria P2.
-- **Tabelas de Metasprite do F-14 e Mira no Banco 7 (usadas no 2-Jet Co-op `[EXT]`)**:
+  - Durante o voo ativo, *After Burner* programa `$E000 = $11` (nametable em CHR-ROM + espelhamento horizontal) e alterna `$C000/$D000` entre quadros pré-renderizados de inclinação, mantendo o Scroll X de PPU (`$FD`) em `0`. Por usar apenas uma faixa horizontal de `256px` espelhada, **não existem tiles ocultos além de `256×240`**.
+  - No modo **Campo Completo `21:9` com Câmera Parada (`[EXT]`, [`wide_playfield.c`](../../SkyBurner/src/core/cartridge/wide_playfield.c))**, travar a câmera em horizonte plano via `0xD9F0` (`$D0=0`, `$E8=$DF=$FC=$68`, `$FD=0`) faz as faixas horizontais de `CHR NT 0x80..0x84` repetirem perfeitamente em **`560×240`** sem o recorte esquerdo de 8px do registrador `PPUMASK` (`render_wide_scanline` em `ppu.c`), enquanto as fases de cânion (`Estágio 9`/`18`, `$E074`) ativam espelhamento vertical (`$E6=$10`) revelando `512px` completos (`PPU_WIDE_BG_CANYON_512`).
+- **Tabelas Verificadas nos Bancos 0 / 6 / 7 (usadas no 2-Jet Co-op e `21:9` Static Camera `[EXT]`)**:
   - `B7:$CF86`: 17 ponteiros LE (`poses 0..8` inclinação/rolagem, `poses 9..16` explosão); `B7:$D276[17]` (`dy_sub`) e `B7:$D287[17]` (`dx_sub`) obtêm `(base_y, base_x)` a partir de `($B4, $B5)`.
+  - `B6:$9639..$968E`: tabelas das chamas de pós-combustão guiadas por `$0613` e `$F9` bit 1 (`$9639`, `$964A`, `$965B`, `$966C`, `$967D`, `$968E`).
   - `B7:$D150[9]` e `B7:$D159[9]`: deslocamentos sinal-magnitude da mira (tile `0x24`, 8×16); `B7:$D0CC..$D14F` confirma que `$00B4` é coordenada Y na OAM e `$00B5` é X na OAM.
-  - Slots inimigos `$0400..$04BF` (stride `0x20`, 6 slots) checados em `B0:$89DE`, `B0:$91C9..$92A6` e detonados via bit 2 (`0x04`) em `B2:$8029` (incrementando `$066F` e disparando SFX 2A03).
+  - `B0:$92D8/$92E1/$92EA/$92F3`: tabelas `ymin/ymax/xmin/xmax` por pose `0..8` para colisão do jogador em delta `±0x80`.
+  - `B0:$80F6` (`[$95C4]=$95C6`, explosões `$8173`/`$817A`, projétil chefe `$8950` + `$B104`) e slots inimigos `$0400..$04BF` (stride `0x20`, 6 slots) checados em `B0:$89DE`, `B0:$91C9..$92A6` e detonados via bit 2 (`0x04`) em `B2:$8029` (incrementando `$066F` e disparando SFX 2A03 em `B7:$FF80`).
 
 ---
 

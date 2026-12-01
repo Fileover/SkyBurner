@@ -13,6 +13,7 @@
 #include "replay.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "wide_playfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -823,8 +824,7 @@ static void test_menu_state_and_savestate_thumbnails(const SkyburnerRom *rom) {
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_LEFT);
     CHECK(cmd.type == SB_MENU_CMD_STEP_DEADZONE && cmd.arg == -1, "Deadzone row steps down on LEFT");
 
-    /* DISP tab transitions & BACK closes menu */
-    /* DISP tab transitions (10 items) & BACK closes menu */
+    /* DISP tab transitions (11 items) & BACK closes menu */
     menu_state_handle_nav(&ms, SB_MENU_NAV_NEXT_TAB);
     CHECK(ms.tab == SB_MENU_TAB_DISPLAY, "Moved to DISP tab");
     menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 1: Aspect */
@@ -833,18 +833,21 @@ static void test_menu_state_and_savestate_thumbnails(const SkyburnerRom *rom) {
     menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 2: Resolution */
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_RIGHT);
     CHECK(cmd.type == SB_MENU_CMD_CYCLE_RESOLUTION && cmd.arg == 1, "Row 2 cycles resolution preset");
-    menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 3: Wide Wings */
+    menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 3: 21:9 Static Cam */
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_CONFIRM);
-    CHECK(cmd.type == SB_MENU_CMD_TOGGLE_WIDE_WINGS, "Row 3 toggles ultrawide wings");
-    menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 4: Scanlines */
+    CHECK(cmd.type == SB_MENU_CMD_TOGGLE_WIDE_STATIC_CAM, "Row 3 toggles 21:9 static camera");
+    menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 4: Wide Wings */
+    cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_CONFIRM);
+    CHECK(cmd.type == SB_MENU_CMD_TOGGLE_WIDE_WINGS, "Row 4 toggles ultrawide wings");
+    menu_state_handle_nav(&ms, SB_MENU_NAV_DOWN); /* Row 5: Scanlines */
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_RIGHT);
-    CHECK(cmd.type == SB_MENU_CMD_CYCLE_SCANLINES && cmd.arg == 1, "Row 4 cycles scanlines");
-    ms.cursor[SB_MENU_TAB_DISPLAY] = 7; /* Row 7: Mini HUD */
+    CHECK(cmd.type == SB_MENU_CMD_CYCLE_SCANLINES && cmd.arg == 1, "Row 5 cycles scanlines");
+    ms.cursor[SB_MENU_TAB_DISPLAY] = 8; /* Row 8: Mini HUD */
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_CONFIRM);
-    CHECK(cmd.type == SB_MENU_CMD_TOGGLE_HUD_BANNER, "Row 7 on DISP toggles HUD banner");
-    ms.cursor[SB_MENU_TAB_DISPLAY] = 9; /* Row 9: Reset Display Defaults */
+    CHECK(cmd.type == SB_MENU_CMD_TOGGLE_HUD_BANNER, "Row 8 on DISP toggles HUD banner");
+    ms.cursor[SB_MENU_TAB_DISPLAY] = 10; /* Row 10: Reset Display Defaults */
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_CONFIRM);
-    CHECK(cmd.type == SB_MENU_CMD_RESET_DISPLAY, "Row 9 on DISP resets display defaults");
+    CHECK(cmd.type == SB_MENU_CMD_RESET_DISPLAY, "Row 10 on DISP resets display defaults");
     cmd = menu_state_handle_nav(&ms, SB_MENU_NAV_BACK);
     CHECK(!ms.open && cmd.type == SB_MENU_CMD_CLOSE, "BACK when open closes menu");
 
@@ -921,12 +924,15 @@ static void test_host_config_persistence(void) {
     CHECK(cfg.version == SKYBURNER_HOST_CONFIG_VERSION &&
           !cfg.extended_mode && !cfg.coop_2jets && cfg.coop_lives_policy == 0 &&
           !cfg.integer_scale && !cfg.aspect_4_3 &&
-          cfg.aspect_mode == SB_ASPECT_1_1 && cfg.resolution_preset == SB_RES_AUTO &&
-          cfg.ultrawide_wings && cfg.scanlines == SB_SCANLINES_OFF && !cfg.hud_banner &&
+          cfg.aspect_mode == SB_ASPECT_21_9 && cfg.resolution_preset == SB_RES_AUTO &&
+          !cfg.ultrawide_wings && cfg.wide_static_camera &&
+          cfg.scanlines == SB_SCANLINES_OFF && !cfg.hud_banner &&
           !cfg.audio_muted && !cfg.fullscreen && cfg.window_scale == 3,
-          "Host defaults must keep Pure mode and stock presentation OFF");
+          "Host defaults must keep Pure startup with 21:9 static-camera display defaults");
 
     int rw = 0, rh = 0;
+    host_config_resolution_dims_for_aspect(SB_RES_AUTO, SB_ASPECT_21_9, 3, true, &rw, &rh);
+    CHECK(rw == 1680 && rh == 720, "Auto 21:9 at scale 3 must resolve to 1680x720");
     host_config_resolution_dims(SB_RES_4K, 3, &rw, &rh);
     CHECK(rw == 3840 && rh == 2160, "4K preset must resolve to 3840x2160");
     host_config_resolution_dims(SB_RES_21_9_1440, 3, &rw, &rh);
@@ -940,7 +946,8 @@ static void test_host_config_persistence(void) {
     cfg.integer_scale = true;
     cfg.aspect_mode = SB_ASPECT_21_9;
     cfg.resolution_preset = SB_RES_4K;
-    cfg.ultrawide_wings = false;
+    cfg.ultrawide_wings = true;
+    cfg.wide_static_camera = false;
     cfg.scanlines = SB_SCANLINES_MEDIUM;
     cfg.hud_banner = true;
     cfg.audio_muted = true;
@@ -956,10 +963,10 @@ static void test_host_config_persistence(void) {
     CHECK(host_config_load_file(path, &loaded, err, sizeof(err)), "Load saved host settings INI");
     CHECK(loaded.extended_mode && loaded.coop_2jets && loaded.coop_lives_policy == 1 &&
           loaded.integer_scale && loaded.aspect_mode == SB_ASPECT_21_9 && !loaded.aspect_4_3 &&
-          loaded.resolution_preset == SB_RES_4K && !loaded.ultrawide_wings &&
+          loaded.resolution_preset == SB_RES_4K && loaded.ultrawide_wings && !loaded.wide_static_camera &&
           loaded.scanlines == SB_SCANLINES_MEDIUM && loaded.hud_banner &&
           loaded.audio_muted && loaded.fullscreen && loaded.window_scale == 4,
-          "Loaded host settings must match all persisted Pure/Extended/2-Jet/4K/Ultrawide fields");
+          "Loaded host settings must match all persisted Pure/Extended/2-Jet/21:9 Static Cam/4K fields");
 
     /* Legacy version=1 file using aspect_4_3=1 without aspect_mode must map cleanly */
     const char *legacy_path = "_test_host_settings_legacy.cfg";
@@ -1294,6 +1301,164 @@ static void test_coop_2jets_extended_mode(const SkyburnerRom *rom) {
           "Returning to Pure mode must preserve exact bit-for-bit stock parity");
 }
 
+static bool wide_region_has_non_black_variance(const uint32_t *fb, int x0, int x1) {
+    uint32_t first = fb[100 * SKYBURNER_WIDE_WIDTH + x0];
+    bool non_black = false;
+    bool varies = false;
+    for (int y = 0; y < NES_PPU_HEIGHT; ++y) {
+        const uint32_t *row = fb + y * SKYBURNER_WIDE_WIDTH;
+        for (int x = x0; x < x1; ++x) {
+            uint32_t px = row[x];
+            if ((px & 0x00FFFFFFu) != 0u) non_black = true;
+            if (px != first) varies = true;
+            if (non_black && varies) return true;
+        }
+    }
+    return false;
+}
+
+static void test_wide_static_camera_21_9(const SkyburnerRom *rom) {
+    cheats_init();
+    coop_init();
+    wide_playfield_init();
+    CHECK(!wide_playfield_is_enabled() && wide_playfield_config_hash() == 0u && cheats_config_hash() == 0u,
+          "21:9 Static Camera must default OFF in Pure mode with hash=0");
+
+    CHECK(skyburner_game_register_hooks(false), "Init hooks for 21:9 static camera test");
+    CHECK(wide_playfield_set_enabled(true), "Enable 21:9 static camera mode");
+    CHECK(wide_playfield_is_enabled() && wide_playfield_config_hash() != 0u && cheats_config_hash() != 0u,
+          "21:9 static camera must contribute non-zero config hash when enabled");
+
+    size_t wide_px = (size_t)SKYBURNER_WIDE_WIDTH * NES_PPU_HEIGHT;
+    uint32_t *wide_bg = (uint32_t *)calloc(wide_px, sizeof(uint32_t));
+    uint32_t *wide_out = (uint32_t *)calloc(wide_px, sizeof(uint32_t));
+    CHECK(wide_bg != NULL && wide_out != NULL, "Allocate 560x240 wide test buffers");
+    ppu_set_wide_bg_target(wide_bg, wide_playfield_ppu_bg_mode);
+
+    SkyburnerInputEvent wide_events[] = {
+        { 160u, 163u, NES_BTN_START, 0u },
+        { 220u, 223u, NES_BTN_START, 0u },
+        { 780u, 885u, NES_BTN_LEFT | NES_BTN_A, 0u },
+        { 886u, 1100u, NES_BTN_RIGHT | NES_BTN_B, 0u },
+    };
+    size_t wide_ev_cnt = sizeof(wide_events) / sizeof(wide_events[0]);
+
+    CHECK(machine_init(rom, false, false), "Init machine for 21:9 static camera flight");
+    bool saw_active = false;
+    bool camera_static_ok = true;
+    int16_t min_gx = 999;
+    int16_t max_gx = -999;
+    bool checked_wide_composite = false;
+
+    for (uint32_t f = 0; f < 900u; ++f) {
+        skyburner_input_apply_frame(&g_sb.input, wide_events, wide_ev_cnt, f);
+        CHECK(machine_step_frame(250000u), "21:9 static camera frame step");
+        const SkyburnerWidePlayfieldState *wst = wide_playfield_get_state();
+        if (wst->active_flight) {
+            saw_active = true;
+            if (g_sb.ram[AB_RAM_ANGLE_STATE] != 0u ||
+                g_sb.ram[0x00E8u] != 0x68u ||
+                g_sb.ram[0x00FCu] != 0x68u ||
+                g_sb.ram[0x00FDu] != 0u) {
+                camera_static_ok = false;
+            }
+            if (wst->p1_gx < min_gx) min_gx = wst->p1_gx;
+            if (wst->p1_gx > max_gx) max_gx = wst->p1_gx;
+            if (!checked_wide_composite && f >= 860u && wide_bg && wide_out) {
+                wide_playfield_composite_560x240(wide_bg, machine_framebuffer(), wide_out);
+                CHECK(wide_region_has_non_black_variance(wide_out, 0, SKYBURNER_WIDE_OFFSET_X) &&
+                      wide_region_has_non_black_variance(wide_out, SKYBURNER_WIDE_OFFSET_X,
+                                                         SKYBURNER_WIDE_OFFSET_X + NES_PPU_WIDTH) &&
+                      wide_region_has_non_black_variance(wide_out, SKYBURNER_WIDE_OFFSET_X + NES_PPU_WIDTH,
+                                                         SKYBURNER_WIDE_WIDTH),
+                      "560x240 wide composite must render non-black varied imagery across all thirds");
+                checked_wide_composite = true;
+            }
+        }
+    }
+
+    /* Mid-flight v4 savestate round-trip at frame 900 before continuing to 1100 */
+    size_t ssz = savestate_serialized_size();
+    uint8_t *sbuf = (uint8_t *)malloc(ssz);
+    size_t sw = 0;
+    CHECK(sbuf != NULL && savestate_save_buffer(sbuf, ssz, &sw) && sw == ssz,
+          "Save v4 state during 21:9 static-camera flight");
+
+    for (uint32_t f = 900u; f < 1100u; ++f) {
+        skyburner_input_apply_frame(&g_sb.input, wide_events, wide_ev_cnt, f);
+        CHECK(machine_step_frame(250000u), "Continue 21:9 static camera flight after save");
+        const SkyburnerWidePlayfieldState *wst = wide_playfield_get_state();
+        if (wst->active_flight) {
+            if (g_sb.ram[AB_RAM_ANGLE_STATE] != 0u ||
+                g_sb.ram[0x00E8u] != 0x68u ||
+                g_sb.ram[0x00FCu] != 0x68u ||
+                g_sb.ram[0x00FDu] != 0u) {
+                camera_static_ok = false;
+            }
+            if (wst->p1_gx < min_gx) min_gx = wst->p1_gx;
+            if (wst->p1_gx > max_gx) max_gx = wst->p1_gx;
+        }
+    }
+    uint64_t digest_1100_cont = machine_state_digest();
+
+    char err[256];
+    CHECK(savestate_load_buffer(sbuf, ssz, err, sizeof(err)), "Load 21:9 v4 savestate");
+    for (uint32_t f = 900u; f < 1100u; ++f) {
+        skyburner_input_apply_frame(&g_sb.input, wide_events, wide_ev_cnt, f);
+        CHECK(machine_step_frame(250000u), "Replay 21:9 static camera after v4 load");
+    }
+    CHECK(machine_state_digest() == digest_1100_cont,
+          "21:9 v4 savestate resume must match continuous execution bit-for-bit");
+
+    /* Pure mode must reject 21:9 static-camera save state */
+    wide_playfield_set_enabled(false);
+    CHECK(!savestate_load_buffer(sbuf, ssz, err, sizeof(err)),
+          "Pure mode must reject v4 save state recorded in 21:9 Static Camera mode");
+    free(sbuf);
+
+    CycHookStats hs = {0};
+    cyc_hooks_stats(-1, &hs);
+    CHECK(saw_active && checked_wide_composite && camera_static_ok &&
+          hs.fired > 0u && hs.mismatched == 0u,
+          "21:9 static camera must activate in combat, hold camera static ($D0=0, $E8=$FC=$68, $FD=0), and fire 0xD9F0 cleanly");
+    CHECK(min_gx < -20 && max_gx > 275,
+          "21:9 P1 fighter must traverse both expanded wings beyond stock [0..255] bounds");
+    machine_shutdown();
+
+    /* Stage 9 Canyon must safely keep wide active_flight OFF and preserve canyon invuln */
+    wide_playfield_init();
+    cheats_init();
+    CHECK(wide_playfield_set_enabled(true) && cheats_set_start_stage(9u) && cheats_set_invulnerable(true),
+          "Configure Stage 9 canyon check alongside 21:9 static camera");
+    CHECK(machine_init(rom, false, false), "Init Stage 9 canyon with wide_playfield enabled");
+    for (uint32_t f = 0; f < 320u; ++f) {
+        skyburner_input_apply_frame(&g_sb.input, wide_events, 2u, f);
+        CHECK(machine_step_frame(250000u), "Step Stage 9 canyon frame");
+        CHECK(!wide_playfield_is_active_flight(),
+              "Canyon stage must keep wide active_flight OFF");
+    }
+    SkyburnerGameplayHud s9_hud = cheats_read_hud_telemetry();
+    CHECK(s9_hud.in_gameplay && s9_hud.stage_num == 9u && s9_hud.lives == 3u,
+          "Stage 9 canyon must run cleanly with 3 lives while wide mode is enabled");
+    machine_shutdown();
+
+    ppu_set_wide_bg_target(NULL, NULL);
+    free(wide_bg);
+    free(wide_out);
+
+    /* Confirm Pure 180-frame stock parity is completely restored after disabling wide mode */
+    wide_playfield_init();
+    coop_init();
+    cheats_init();
+    RunSnapshot pure_after = {0};
+    CHECK(run_scenario(rom, 180u, false, NULL, 0, &pure_after, NULL), "Post-wide Pure 180f stock run");
+    CHECK(pure_after.trace_hash == 0x1532E946F441C85CULL &&
+          pure_after.mem_hash == 0x5F871E66F745FE3FULL &&
+          pure_after.fb_crc32 == 0x7DD215DBu &&
+          pure_after.state_digest == 0x7BB9121747BBBD2DULL,
+          "Disabling 21:9 static camera must preserve exact bit-for-bit stock parity");
+}
+
 int main(int argc, char **argv) {
     const char *rom_dir = "../rom";
     for (int i = 1; i < argc; ++i) {
@@ -1322,6 +1487,7 @@ int main(int argc, char **argv) {
         test_menu_state_and_savestate_thumbnails(&rom);
         test_rollback_netplay_determinism_and_handshake(&rom);
         test_coop_2jets_extended_mode(&rom);
+        test_wide_static_camera_21_9(&rom);
         skyburner_rom_free(&rom);
     } else {
         fprintf(stderr, "FAIL: could not load Japan ROM for boot tests: %s\n", err);

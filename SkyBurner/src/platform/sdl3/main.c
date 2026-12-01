@@ -15,6 +15,7 @@
 #include "replay.h"
 #include "rewind.h"
 #include "savestate.h"
+#include "wide_playfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,7 +53,8 @@ static void print_usage(const char *argv0) {
             "          [--coop-2jets] [--coop-lives <shared|independent>]\n"
             "          [--aspect <1:1|4:3|16:9|21:9|32:9>] [--aspect-4-3]\n"
             "          [--resolution <auto|1080p|1440p|4k|21:9-1080p|21:9-1440p|32:9-1080p|32:9-1440p>]\n"
-            "          [--no-wide-wings] [--integer-scale] [--scanlines <off|light|medium>]\n"
+            "          [--no-wide-wings] [--wide-static-camera | --no-wide-static-camera]\n"
+            "          [--integer-scale] [--scanlines <off|light|medium>]\n"
             "          [--hud-overlay] [--settings-config <file.cfg>] [--no-settings]\n"
             "          [--enable-hooks] [--socd-filter] [--allow-unverified-rom] [--no-trace] [--mute]\n"
             "          [--startup-smoke] [--menu-smoke] [--netplay-selftest] [--miss-log <seeds.txt>]\n"
@@ -188,9 +190,10 @@ static void print_report(bool ok, bool extended_mode, bool hooks_on, bool socd_o
            g_sb.rom.verified_japan_rev ? "VERIFIED_JAPAN" : "UNVERIFIED");
     printf("  ROM Mapper / Sizes : %u (sub %u), PRG=%zu, CHR=%zu\n",
            g_sb.rom.mapper, g_sb.rom.submapper, g_sb.rom.prg_size, g_sb.rom.chr_size);
-    printf("  Run Mode           : %s (coop_2jets=%s aspect=%s res=%s)\n",
+    printf("  Run Mode           : %s (coop_2jets=%s wide_static=%s aspect=%s res=%s)\n",
            extended_mode ? "ENHANCED" : "PURE",
            coop_is_enabled() ? "ON" : "OFF",
+           wide_playfield_is_enabled() ? "ON" : "OFF",
            host_config_aspect_key(extended_mode ? aspect : SB_ASPECT_1_1),
            host_config_resolution_key(res_preset));
     printf("  Options            : hooks=%s socd_filter=%s trace=%s\n",
@@ -293,8 +296,9 @@ static void update_window_title(Sdl3Window *win, const SkyburnerMenuState *menu,
     }
 
     snprintf(title, sizeof(title),
-             "SkyBurner - After Burner [%s]%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+             "SkyBurner - After Burner [%s]%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
              extended_mode ? "ENH" : "PURE",
+             (extended_mode && wide_playfield_is_enabled()) ? " [21:9-STATIC]" : "",
              coop_is_enabled() ? " [2-JET]" : "",
              disp_str,
              (menu && menu->open) ? " [MENU]" : "",
@@ -368,6 +372,7 @@ static void populate_overlay_snapshot(Sdl3OverlaySnapshot *snap, const Sdl3Windo
     snap->aspect_mode = vid->aspect_mode;
     snap->resolution_preset = win->res_preset;
     snap->ultrawide_wings = vid->ultrawide_wings;
+    snap->wide_static_camera = vid->wide_static_camera;
     snap->scanlines = vid->scanlines;
     snap->hud_banner = hud_banner;
     snap->settings_persistent = settings_persistent;
@@ -400,6 +405,7 @@ static void persist_host_settings(bool enabled, const char *path, SkyburnerHostC
     cfg->aspect_mode = vid->aspect_mode;
     cfg->aspect_4_3 = (vid->aspect_mode == SB_ASPECT_4_3);
     cfg->ultrawide_wings = vid->ultrawide_wings;
+    cfg->wide_static_camera = vid->wide_static_camera;
     cfg->scanlines = vid->scanlines;
     cfg->hud_banner = hud_banner;
     cfg->audio_muted = audio_ok ? aud->muted : cfg->audio_muted;
@@ -409,11 +415,17 @@ static void persist_host_settings(bool enabled, const char *path, SkyburnerHostC
     }
 }
 
+static bool should_enable_wide_playfield(bool extended_mode, SkyburnerAspectMode aspect, bool wide_static_cam) {
+    return extended_mode && wide_static_cam && (aspect == SB_ASPECT_21_9);
+}
+
 static void enter_locked_pure_mode(bool *io_extended_mode, bool *io_hooks_enabled,
                                    bool *io_socd_filter, bool *io_paused, bool *io_hud_banner,
                                    SkyburnerMenuState *menu, SkyburnerRewind *rw,
                                    Sdl3Window *win, Sdl3Video *vid) {
     if (io_extended_mode) *io_extended_mode = false;
+    wide_playfield_set_enabled(false);
+    ppu_set_wide_bg_target(NULL, NULL);
     coop_set_enabled(false);
     cheats_init();
     if (io_hooks_enabled) *io_hooks_enabled = false;
@@ -423,12 +435,13 @@ static void enter_locked_pure_mode(bool *io_extended_mode, bool *io_hooks_enable
     if (rw) rewind_shutdown(rw);
     if (io_paused) *io_paused = false;
     if (io_hud_banner) *io_hud_banner = false;
-    if (win) sdl3_window_apply_resolution(win, SB_RES_AUTO, win->scale);
+    if (win) sdl3_window_apply_resolution_for_aspect(win, SB_RES_AUTO, SB_ASPECT_1_1, win->scale, false);
     if (vid) {
         sdl3_video_set_integer_scale(vid, false);
         sdl3_video_set_aspect_mode(vid, SB_ASPECT_1_1);
         sdl3_video_set_scanlines(vid, SB_SCANLINES_OFF);
         sdl3_video_set_ultrawide_wings(vid, false);
+        sdl3_video_set_wide_static_camera(vid, false);
         sdl3_video_set_extended_mode(vid, false);
     }
     if (menu) menu_state_lock_pure(menu, true);
@@ -454,22 +467,27 @@ static void apply_enhanced_mode_settings(bool *io_extended_mode, bool *io_socd_f
     if (host_cfg) {
         coop_set_lives_policy((SkyburnerCoopLivesPolicy)host_cfg->coop_lives_policy);
         if (host_cfg->coop_2jets) coop_set_enabled(true);
+        wide_playfield_set_enabled(should_enable_wide_playfield(
+            true, host_cfg->aspect_mode, host_cfg->wide_static_camera));
         if (win) {
             if (host_cfg->fullscreen && !win->fullscreen && !sdl_check) {
                 sdl3_window_toggle_fullscreen(win);
             }
-            sdl3_window_apply_resolution(win, host_cfg->resolution_preset, host_cfg->window_scale);
+            sdl3_window_apply_resolution_for_aspect(win, host_cfg->resolution_preset,
+                                                    host_cfg->aspect_mode, host_cfg->window_scale, true);
         }
         if (vid) {
             sdl3_video_set_integer_scale(vid, host_cfg->integer_scale);
             sdl3_video_set_aspect_mode(vid, host_cfg->aspect_mode);
             sdl3_video_set_scanlines(vid, host_cfg->scanlines);
             sdl3_video_set_ultrawide_wings(vid, host_cfg->ultrawide_wings);
+            sdl3_video_set_wide_static_camera(vid, host_cfg->wide_static_camera);
             sdl3_video_set_extended_mode(vid, true);
         }
         if (audio_ok && aud) sdl3_audio_set_muted(aud, host_cfg->audio_muted);
         if (io_hud_banner) *io_hud_banner = host_cfg->hud_banner;
     } else if (vid) {
+        wide_playfield_set_enabled(should_enable_wide_playfield(true, vid->aspect_mode, vid->wide_static_camera));
         sdl3_video_set_extended_mode(vid, true);
     }
 }
@@ -526,12 +544,14 @@ int main(int argc, char **argv) {
     bool coop_lives_cli_set = false;
     bool start_integer_scale = false;
     bool integer_scale_cli_set = false;
-    SkyburnerAspectMode start_aspect_mode = SB_ASPECT_1_1;
+    SkyburnerAspectMode start_aspect_mode = SB_ASPECT_21_9;
     bool aspect_cli_set = false;
     SkyburnerResolutionPreset start_resolution = SB_RES_AUTO;
     bool resolution_cli_set = false;
-    bool start_wide_wings = true;
+    bool start_wide_wings = false;
     bool wide_wings_cli_set = false;
+    bool start_wide_static_cam = true;
+    bool wide_static_cli_set = false;
     SkyburnerScanlineMode start_scanlines = SB_SCANLINES_OFF;
     bool scanlines_cli_set = false;
     bool start_hud_banner = false;
@@ -609,6 +629,12 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--no-wide-wings") == 0) {
             start_wide_wings = false;
             wide_wings_cli_set = true;
+        } else if (strcmp(argv[i], "--wide-static-camera") == 0) {
+            start_wide_static_cam = true;
+            wide_static_cli_set = true;
+        } else if (strcmp(argv[i], "--no-wide-static-camera") == 0) {
+            start_wide_static_cam = false;
+            wide_static_cli_set = true;
         } else if (strcmp(argv[i], "--scanlines") == 0 && i + 1 < argc) {
             const char *sm = argv[++i];
             if (!host_config_parse_scanlines(sm, &start_scanlines)) {
@@ -728,13 +754,14 @@ int main(int argc, char **argv) {
     bool has_ext_cli = start_coop_2jets || coop_lives_cli_set ||
         (aspect_cli_set && start_aspect_mode != SB_ASPECT_1_1) ||
         (resolution_cli_set && start_resolution != SB_RES_AUTO) ||
+        (wide_static_cli_set && start_wide_static_cam) ||
         (scanlines_cli_set && start_scanlines != SB_SCANLINES_OFF) ||
         start_hud_banner ||
         req_cheat_lives || req_cheat_missiles || req_cheat_invuln ||
         req_start_stage > 0 || pending_ram_count > 0 || cheats_file_path != NULL;
 
     if (pure_cli_set && (extended_cli_set || has_ext_cli)) {
-        fprintf(stderr, "ERROR: --pure cannot be combined with Enhanced options (--enhanced, --extended, --coop-2jets, --aspect != 1:1, --resolution, --scanlines, --hud-overlay, cheats).\n");
+        fprintf(stderr, "ERROR: --pure cannot be combined with Enhanced options (--enhanced, --extended, --coop-2jets, --aspect != 1:1, --wide-static-camera, --resolution, --scanlines, --hud-overlay, cheats).\n");
         return 2;
     }
 
@@ -765,6 +792,8 @@ int main(int argc, char **argv) {
         ? (resolution_cli_set ? start_resolution : host_cfg.resolution_preset) : SB_RES_AUTO;
     bool eff_wide_wings = eff_extended_mode
         ? (wide_wings_cli_set ? start_wide_wings : host_cfg.ultrawide_wings) : false;
+    bool eff_wide_static_cam = eff_extended_mode
+        ? (wide_static_cli_set ? start_wide_static_cam : host_cfg.wide_static_camera) : false;
     SkyburnerScanlineMode eff_scanlines = eff_extended_mode
         ? (scanlines_cli_set ? start_scanlines : host_cfg.scanlines) : SB_SCANLINES_OFF;
     bool eff_hud_banner = eff_extended_mode
@@ -803,6 +832,7 @@ int main(int argc, char **argv) {
 
     cheats_init();
     coop_init();
+    wide_playfield_init();
     if (!skyburner_game_register_hooks(enable_hooks)) {
         fprintf(stderr, "ERROR: failed to validate hook registry.\n");
         skyburner_rom_free(&rom);
@@ -841,6 +871,12 @@ int main(int argc, char **argv) {
     coop_set_lives_policy((SkyburnerCoopLivesPolicy)eff_coop_lives);
     if (eff_coop_2jets && !coop_set_enabled(true)) {
         fprintf(stderr, "ERROR: After Burner 2-Jet Co-op [EXT] requires the verified Japan ROM revision.\n");
+        machine_shutdown();
+        return 1;
+    }
+    if (should_enable_wide_playfield(eff_extended_mode, eff_aspect_mode, eff_wide_static_cam) &&
+        !wide_playfield_set_enabled(true)) {
+        fprintf(stderr, "ERROR: 21:9 Static Camera requires the verified Japan ROM revision.\n");
         machine_shutdown();
         return 1;
     }
@@ -1012,8 +1048,9 @@ int main(int argc, char **argv) {
         machine_shutdown();
         return 1;
     }
-    if (eff_resolution != SB_RES_AUTO) {
-        sdl3_window_apply_resolution(&win, eff_resolution, eff_scale);
+    if (!show_startup_prompt &&
+        (eff_resolution != SB_RES_AUTO || (eff_extended_mode && eff_aspect_mode != SB_ASPECT_1_1))) {
+        sdl3_window_apply_resolution_for_aspect(&win, eff_resolution, eff_aspect_mode, eff_scale, eff_extended_mode);
     }
     if (eff_fullscreen && !sdl_check) {
         sdl3_window_toggle_fullscreen(&win);
@@ -1027,6 +1064,7 @@ int main(int argc, char **argv) {
         machine_shutdown();
         return 1;
     }
+    sdl3_video_set_wide_static_camera(&vid, eff_wide_static_cam);
     sdl3_video_set_extended_mode(&vid, eff_extended_mode);
     if (eff_integer_scale) sdl3_video_set_integer_scale(&vid, true);
     if (eff_aspect_mode != SB_ASPECT_1_1) sdl3_video_set_aspect_mode(&vid, eff_aspect_mode);
@@ -1064,7 +1102,7 @@ int main(int argc, char **argv) {
         }
     }
     if (show_startup_prompt) {
-        menu_state_open_startup(&menu, 0);
+        menu_state_open_startup(&menu, 1);
     } else if (pure_cli_set) {
         menu_state_lock_pure(&menu, true);
     }
@@ -1106,29 +1144,31 @@ int main(int argc, char **argv) {
         if (actions.quit_requested) break;
 
         if (sdl_check && startup_smoke) {
-            if (rendered == 2u && !menu.startup_prompt) {
-                fprintf(stderr, "[startup-smoke] expected startup prompt active at frame 2\n");
+            if (rendered == 2u && (!menu.startup_prompt || menu.startup_cursor != 1)) {
+                fprintf(stderr, "[startup-smoke] expected startup prompt active on Enhanced cursor (1) at frame 2\n");
                 ok = false;
                 break;
             } else if (rendered == 3u) {
-                menu_state_handle_nav(&menu, SB_MENU_NAV_DOWN);
-                if (menu.startup_cursor != 1) {
-                    fprintf(stderr, "[startup-smoke] expected cursor 1 after DOWN\n");
-                    ok = false;
-                    break;
-                }
-            } else if (rendered == 4u) {
                 menu_state_handle_nav(&menu, SB_MENU_NAV_UP);
                 if (menu.startup_cursor != 0) {
                     fprintf(stderr, "[startup-smoke] expected cursor 0 after UP\n");
                     ok = false;
                     break;
                 }
+            } else if (rendered == 4u) {
+                menu_state_handle_nav(&menu, SB_MENU_NAV_DOWN);
+                if (menu.startup_cursor != 1) {
+                    fprintf(stderr, "[startup-smoke] expected cursor 1 after DOWN\n");
+                    ok = false;
+                    break;
+                }
             } else if (rendered == 5u) {
+                menu_state_handle_nav(&menu, SB_MENU_NAV_UP);
                 actions.menu_nav[actions.menu_nav_count++] = SB_MENU_NAV_CONFIRM;
             } else if (rendered == 6u) {
                 if (!menu.locked_pure || menu.startup_prompt || menu.open ||
-                    rw.enabled || eff_extended_mode || cheats_config_hash() != 0u) {
+                    rw.enabled || eff_extended_mode || wide_playfield_is_enabled() ||
+                    cheats_config_hash() != 0u) {
                     fprintf(stderr, "[startup-smoke] Pure lockout invariant failed at frame 6\n");
                     ok = false;
                     break;
@@ -1143,8 +1183,10 @@ int main(int argc, char **argv) {
                 menu_state_open_startup(&menu, 1);
                 actions.menu_nav[actions.menu_nav_count++] = SB_MENU_NAV_CONFIRM;
             } else if (rendered == 8u) {
-                if (menu.locked_pure || !eff_extended_mode) {
-                    fprintf(stderr, "[startup-smoke] Enhanced selection failed at frame 8\n");
+                if (menu.locked_pure || !eff_extended_mode || !wide_playfield_is_enabled() ||
+                    vid.aspect_mode != SB_ASPECT_21_9 || vid.logical_w != SKYBURNER_WIDE_WIDTH ||
+                    vid.game_x != 0 || vid.game_w != SKYBURNER_WIDE_WIDTH) {
+                    fprintf(stderr, "[startup-smoke] Enhanced 21:9 Static Cam selection failed at frame 8\n");
                     ok = false;
                     break;
                 }
@@ -1420,10 +1462,17 @@ int main(int argc, char **argv) {
                     int next_am = ((int)vid.aspect_mode + cmd.arg + (int)SB_ASPECT_COUNT)
                                   % (int)SB_ASPECT_COUNT;
                     sdl3_video_set_aspect_mode(&vid, (SkyburnerAspectMode)next_am);
+                    wide_playfield_set_enabled(should_enable_wide_playfield(
+                        eff_extended_mode, vid.aspect_mode, vid.wide_static_camera));
+                    if (win.res_preset == SB_RES_AUTO) {
+                        sdl3_window_apply_resolution_for_aspect(&win, win.res_preset, vid.aspect_mode,
+                                                                win.scale, eff_extended_mode);
+                    }
                     persist_host_settings(persist_settings_enabled, settings_config_path, &host_cfg,
                                           eff_extended_mode, &win, &vid, &aud, audio_ok, hud_banner);
                     snprintf(status_msg, sizeof(status_msg), "Aspect: %s",
                              menu_state_aspect_label(vid.aspect_mode));
+                    refresh_slots_compat = true;
                     title_dirty = true;
                 }
                 menu_state_set_status(&menu, status_msg);
@@ -1435,7 +1484,8 @@ int main(int argc, char **argv) {
                 } else {
                     int next_res = ((int)win.res_preset + cmd.arg + (int)SB_RES_COUNT)
                                    % (int)SB_RES_COUNT;
-                    sdl3_window_apply_resolution(&win, (SkyburnerResolutionPreset)next_res, win.scale);
+                    sdl3_window_apply_resolution_for_aspect(&win, (SkyburnerResolutionPreset)next_res,
+                                                            vid.aspect_mode, win.scale, eff_extended_mode);
                     persist_host_settings(persist_settings_enabled, settings_config_path, &host_cfg,
                                           eff_extended_mode, &win, &vid, &aud, audio_ok, hud_banner);
                     snprintf(status_msg, sizeof(status_msg), "Resolution: %s",
@@ -1445,6 +1495,23 @@ int main(int argc, char **argv) {
                 menu_state_set_status(&menu, status_msg);
                 break;
             }
+            case SB_MENU_CMD_TOGGLE_WIDE_STATIC_CAM:
+                if (!eff_extended_mode) {
+                    snprintf(status_msg, sizeof(status_msg), "Switch to Extended Mode first");
+                } else {
+                    bool next_ws = !vid.wide_static_camera;
+                    sdl3_video_set_wide_static_camera(&vid, next_ws);
+                    wide_playfield_set_enabled(should_enable_wide_playfield(
+                        eff_extended_mode, vid.aspect_mode, next_ws));
+                    persist_host_settings(persist_settings_enabled, settings_config_path, &host_cfg,
+                                          eff_extended_mode, &win, &vid, &aud, audio_ok, hud_banner);
+                    snprintf(status_msg, sizeof(status_msg), "21:9 Static Cam: %s",
+                             next_ws ? "ON" : "OFF");
+                    refresh_slots_compat = true;
+                    title_dirty = true;
+                }
+                menu_state_set_status(&menu, status_msg);
+                break;
             case SB_MENU_CMD_TOGGLE_WIDE_WINGS:
                 if (!eff_extended_mode) {
                     snprintf(status_msg, sizeof(status_msg), "Switch to Extended Mode first");
@@ -1494,27 +1561,33 @@ int main(int argc, char **argv) {
                 snprintf(status_msg, sizeof(status_msg), "Rewind Buffer Cleared");
                 menu_state_set_status(&menu, status_msg);
                 break;
-            case SB_MENU_CMD_RESET_DISPLAY:
+            case SB_MENU_CMD_RESET_DISPLAY: {
+                bool keep_ext = eff_extended_mode;
                 host_config_set_defaults(&host_cfg);
+                host_cfg.extended_mode = keep_ext;
                 if (win.fullscreen) sdl3_window_toggle_fullscreen(&win);
-                eff_extended_mode = host_cfg.extended_mode;
                 coop_set_enabled(false);
                 cheats_init();
-                sdl3_window_apply_resolution(&win, host_cfg.resolution_preset, host_cfg.window_scale);
+                wide_playfield_set_enabled(should_enable_wide_playfield(
+                    keep_ext, host_cfg.aspect_mode, host_cfg.wide_static_camera));
+                sdl3_window_apply_resolution_for_aspect(&win, host_cfg.resolution_preset,
+                                                        host_cfg.aspect_mode, host_cfg.window_scale, keep_ext);
                 sdl3_video_set_integer_scale(&vid, host_cfg.integer_scale);
                 sdl3_video_set_aspect_mode(&vid, host_cfg.aspect_mode);
                 sdl3_video_set_ultrawide_wings(&vid, host_cfg.ultrawide_wings);
+                sdl3_video_set_wide_static_camera(&vid, host_cfg.wide_static_camera);
                 sdl3_video_set_scanlines(&vid, host_cfg.scanlines);
-                sdl3_video_set_extended_mode(&vid, eff_extended_mode);
+                sdl3_video_set_extended_mode(&vid, keep_ext);
                 if (audio_ok) sdl3_audio_set_muted(&aud, host_cfg.audio_muted);
                 hud_banner = host_cfg.hud_banner;
                 persist_host_settings(persist_settings_enabled, settings_config_path, &host_cfg,
-                                      eff_extended_mode, &win, &vid, &aud, audio_ok, hud_banner);
-                snprintf(status_msg, sizeof(status_msg), "Display & Mode Defaults Restored");
+                                      keep_ext, &win, &vid, &aud, audio_ok, hud_banner);
+                snprintf(status_msg, sizeof(status_msg), "Display Defaults Restored (21:9)");
                 menu_state_set_status(&menu, status_msg);
                 refresh_slots_compat = true;
                 title_dirty = true;
                 break;
+            }
             default:
                 break;
             }

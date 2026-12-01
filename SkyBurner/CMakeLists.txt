@@ -46,6 +46,7 @@ add_library(skyburner_core STATIC
     src/core/cartridge/machine.c
     src/core/cartridge/cheats.c
     src/core/cartridge/coop.c
+    src/core/cartridge/wide_playfield.c
     src/core/cartridge/savestate.c
     src/core/cartridge/rewind.c
     src/core/cartridge/replay.c
@@ -80,6 +81,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         src/core/cartridge/machine.c
         src/core/cartridge/cheats.c
         src/core/cartridge/coop.c
+        src/core/cartridge/wide_playfield.c
         src/core/cartridge/savestate.c
         src/core/cartridge/rewind.c
         src/core/cartridge/replay.c
@@ -154,6 +156,14 @@ add_test(
     COMMAND skyburner --rom "${CMAKE_CURRENT_SOURCE_DIR}/../rom/After Burner (Japan) (En).nes" --sdl-check --frames 15 --extended --coop-2jets --aspect 21:9 --resolution 4k --scanlines light --hud-overlay
 )
 set_tests_properties(skyburner_sdl3_extended_smoke PROPERTIES
+    ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
+)
+
+add_test(
+    NAME skyburner_sdl3_wide219_smoke
+    COMMAND skyburner --rom "${CMAKE_CURRENT_SOURCE_DIR}/../rom/After Burner (Japan) (En).nes" --sdl-check --frames 15 --enhanced --aspect 21:9 --wide-static-camera
+)
+set_tests_properties(skyburner_sdl3_wide219_smoke PROPERTIES
     ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
 )
 

@@ -26,12 +26,16 @@ typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *texture;
     SDL_Texture *wing_tex;
+    SDL_Texture *wide_tex;
     uint32_t *coop_fb;
+    uint32_t *wide_bg_fb;
+    uint32_t *wide_out_fb;
     bool extended_mode;
     bool integer_scale;
     bool aspect_4_3;
     SkyburnerAspectMode aspect_mode;
     bool ultrawide_wings;
+    bool wide_static_camera;
     SkyburnerScanlineMode scanlines;
     int logical_w;
     int logical_h;
@@ -92,6 +96,8 @@ typedef struct {
 bool sdl3_window_create(Sdl3Window *win, const char *title, int scale);
 void sdl3_window_set_title(Sdl3Window *win, const char *title);
 bool sdl3_window_apply_resolution(Sdl3Window *win, SkyburnerResolutionPreset preset, int scale);
+bool sdl3_window_apply_resolution_for_aspect(Sdl3Window *win, SkyburnerResolutionPreset preset,
+                                             SkyburnerAspectMode aspect, int scale, bool extended);
 void sdl3_window_toggle_fullscreen(Sdl3Window *win);
 void sdl3_window_destroy(Sdl3Window *win);
 
@@ -101,6 +107,7 @@ void sdl3_video_set_integer_scale(Sdl3Video *vid, bool integer_scale);
 void sdl3_video_set_aspect_4_3(Sdl3Video *vid, bool aspect_4_3);
 void sdl3_video_set_aspect_mode(Sdl3Video *vid, SkyburnerAspectMode mode);
 void sdl3_video_set_ultrawide_wings(Sdl3Video *vid, bool enabled);
+void sdl3_video_set_wide_static_camera(Sdl3Video *vid, bool enabled);
 void sdl3_video_set_scanlines(Sdl3Video *vid, SkyburnerScanlineMode mode);
 bool sdl3_video_begin_frame(Sdl3Video *vid, const uint32_t *framebuffer_256x240);
 void sdl3_video_end_frame(Sdl3Video *vid);

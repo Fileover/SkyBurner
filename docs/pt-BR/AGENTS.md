@@ -27,14 +27,14 @@ Este repositório contém a recompilação estática de **After Burner (NES / Fa
 
 - `SkyBurner/src/recomp/` — `game.c/.h`, `game.toml`, `skyburner_seeds.txt` (`6.630` seeds em 14 bancos de 4 KiB), `framework/include/` e `generated/skyburner_cyc*.c` (15 arquivos de banco compilados, `11.621` instruções)
 - `SkyBurner/src/core/cpu/` — núcleo 6502, `cpu6502_interp.c`, runtime de hooks e trace por ciclo
-- `SkyBurner/src/core/ppu/` — renderizador NTSC 256×240 (`ppu.c/.h`), Sprite 0 Hit e nametables CHR-ROM
+- `SkyBurner/src/core/ppu/` — renderizador NTSC 256×240 (`ppu.c/.h` + captura ampla opcional `560×240`), Sprite 0 Hit e nametables CHR-ROM
 - `SkyBurner/src/core/apu/` — síntese 2A03 5 canais a 48 kHz (`apu.c/.h`)
-- `SkyBurner/src/core/cartridge/` — `rom_identity`, `mapper_sunsoft4`, `controller_input`, `input_config`, `host_config`, `menu_state`, `machine`, `cheats`, `coop` (co-op `[EXT]` de 2 caças), `savestate` (`"SBST"` v3 + inspeção/miniatura `64×60`), `rewind`, `replay` (`"SBRP"` v2), `netplay` (`"SBNP"` v1)
-- `SkyBurner/src/platform/sdl3/` — `window.c` (HiDPI + presets `1080p`/`1440p`/`4K`/`21:9`/`32:9`), `video.c` (`1:1` Pure e `[ENH]` `4:3`/`16:9`/`21:9`/`32:9` + asas de horizonte + *scanlines*), `overlay.c` (modal inicial `PURE (ORIGINAL)` vs `ENHANCED` + menu `F1`/`L1+R1` com selos `[PURE]`/`[ENHANCED]`, slots `0..3` com miniatura, `Reset Display Defaults`, mini-HUD e painéis táticos laterais), `audio.c`, `input.c` (PlayStation <-> teclado + fallback teclado P2 + zona morta radial + remap visual por ação), `main.c` (`--pure`/`--enhanced`/`--extended`, `--startup-smoke`, `skyburner_controls.cfg`, `skyburner_settings.cfg` opcional e ring buffer de rewind)
+- `SkyBurner/src/core/cartridge/` — `rom_identity`, `mapper_sunsoft4`, `controller_input`, `input_config`, `host_config`, `menu_state`, `machine`, `cheats`, `coop` (co-op `[EXT]` de 2 caças), `wide_playfield` (campo completo `[EXT]` `21:9` câmera parada `560×240`), `savestate` (`"SBST"` v4 + inspeção/miniatura `64×60`), `rewind`, `replay` (`"SBRP"` v2), `netplay` (`"SBNP"` v1)
+- `SkyBurner/src/platform/sdl3/` — `window.c` (HiDPI + `Auto` adaptativo + presets `1080p`/`1440p`/`4K`/`21:9`/`32:9`), `video.c` (`1:1` Pure / padrão `21:9` Câmera Parada `560×240` / `[ENH]` `4:3`/`16:9`/`21:9`/`32:9` + asas opcionais + *scanlines*), `overlay.c` (modal inicial `PURE (ORIGINAL)` vs `ENHANCED` + menu `F1`/`L1+R1` com selos `[PURE]`/`[ENHANCED]`, slots `0..3` com miniatura, `Reset Display Defaults`, mini-HUD e painéis táticos laterais), `audio.c`, `input.c` (PlayStation <-> teclado + fallback teclado P2 + zona morta radial + remap visual por ação), `main.c` (`--pure`/`--enhanced`/`--extended`, `--wide-static-camera`/`--no-wide-static-camera`, `--startup-smoke`, `skyburner_controls.cfg`, `skyburner_settings.cfg` opcional e ring buffer de rewind)
 - `SkyBurner/external/SDL/` — SDL3 `3.4.20` (MinGW-w64)
 - `SkyBurner/scripts/` — `regen_recomp.ps1`, `harvest_seeds.py`, `mesen_dump.lua` e `compare_mesen.py` (validação cruzada de memória, framebuffer e APU em 5 cenários contra `Mesen 2.2.1`)
 - `SkyBurner/assets/` — assets opcionais
-- `SkyBurner/tests/` — suíte CTest (`skyburner_core_suite`, `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke` e `skyburner_mesen_fidelity`)
+- `SkyBurner/tests/` — suíte CTest (`skyburner_core_suite`, `skyburner_sdl3_smoke`, `skyburner_sdl3_overlay_smoke`, `skyburner_sdl3_startup_smoke`, `skyburner_sdl3_extended_smoke`, `skyburner_sdl3_wide219_smoke` e `skyburner_mesen_fidelity`)
 
 ---
 

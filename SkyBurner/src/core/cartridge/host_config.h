@@ -22,6 +22,7 @@ typedef struct {
     SkyburnerAspectMode aspect_mode;
     SkyburnerResolutionPreset resolution_preset;
     bool ultrawide_wings;
+    bool wide_static_camera;
     SkyburnerScanlineMode scanlines;
     bool hud_banner;
     bool audio_muted;
@@ -37,6 +38,8 @@ const char *host_config_aspect_key(SkyburnerAspectMode mode);
 bool host_config_parse_resolution(const char *name, SkyburnerResolutionPreset *out_preset);
 const char *host_config_resolution_key(SkyburnerResolutionPreset preset);
 void host_config_resolution_dims(SkyburnerResolutionPreset preset, int scale, int *out_w, int *out_h);
+void host_config_resolution_dims_for_aspect(SkyburnerResolutionPreset preset, SkyburnerAspectMode aspect,
+                                            int scale, bool extended, int *out_w, int *out_h);
 bool host_config_parse_coop_lives(const char *name, int *out_policy);
 const char *host_config_coop_lives_key(int policy);
 bool host_config_save_file(const SkyburnerHostConfig *cfg, const char *path,

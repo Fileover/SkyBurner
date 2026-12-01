@@ -1,13 +1,35 @@
 #include "platform_sdl3.h"
 #include "coop.h"
 #include "ppu.h"
+#include "wide_playfield.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static bool video_wide_full_active(const Sdl3Video *vid) {
+    return vid && vid->extended_mode && vid->wide_static_camera &&
+           vid->aspect_mode == SB_ASPECT_21_9 &&
+           vid->wide_tex && vid->wide_bg_fb && vid->wide_out_fb;
+}
+
 static void apply_logical_presentation(Sdl3Video *vid) {
     if (!vid || !vid->renderer) return;
+    if (video_wide_full_active(vid)) {
+        vid->logical_w = SKYBURNER_WIDE_WIDTH;
+        vid->logical_h = NES_PPU_HEIGHT;
+        vid->game_w = SKYBURNER_WIDE_WIDTH;
+        vid->game_x = 0;
+        ppu_set_wide_bg_target(vid->wide_bg_fb, wide_playfield_ppu_bg_mode);
+
+        SDL_RendererLogicalPresentation mode = vid->integer_scale
+            ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+            : SDL_LOGICAL_PRESENTATION_LETTERBOX;
+        SDL_SetRenderLogicalPresentation(vid->renderer, vid->logical_w, vid->logical_h, mode);
+        return;
+    }
+
+    ppu_set_wide_bg_target(NULL, NULL);
     SkyburnerAspectMode eff_aspect = vid->extended_mode ? vid->aspect_mode : SB_ASPECT_1_1;
     int gw = vid->integer_scale ? NES_PPU_WIDTH : 320;
     int lw = NES_PPU_WIDTH;
@@ -52,6 +74,7 @@ bool sdl3_video_init(Sdl3Video *vid, Sdl3Window *win) {
     vid->aspect_4_3 = false;
     vid->aspect_mode = SB_ASPECT_1_1;
     vid->ultrawide_wings = true;
+    vid->wide_static_camera = false;
     vid->scanlines = SB_SCANLINES_OFF;
 
     vid->renderer = SDL_CreateRenderer(win->window, NULL);
@@ -80,8 +103,17 @@ bool sdl3_video_init(Sdl3Video *vid, Sdl3Window *win) {
         SDL_SetTextureScaleMode(vid->wing_tex, SDL_SCALEMODE_NEAREST);
     }
 
+    vid->wide_tex = SDL_CreateTexture(vid->renderer, SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING,
+                                      SKYBURNER_WIDE_WIDTH, NES_PPU_HEIGHT);
+    if (vid->wide_tex) {
+        SDL_SetTextureScaleMode(vid->wide_tex, SDL_SCALEMODE_NEAREST);
+    }
+
     vid->coop_fb = (uint32_t *)malloc((size_t)NES_PPU_WIDTH * NES_PPU_HEIGHT * sizeof(uint32_t));
-    if (!vid->coop_fb) {
+    vid->wide_bg_fb = (uint32_t *)calloc((size_t)SKYBURNER_WIDE_WIDTH * NES_PPU_HEIGHT, sizeof(uint32_t));
+    vid->wide_out_fb = (uint32_t *)calloc((size_t)SKYBURNER_WIDE_WIDTH * NES_PPU_HEIGHT, sizeof(uint32_t));
+    if (!vid->coop_fb || !vid->wide_bg_fb || !vid->wide_out_fb) {
         sdl3_video_destroy(vid);
         return false;
     }
@@ -117,10 +149,32 @@ void sdl3_video_set_ultrawide_wings(Sdl3Video *vid, bool enabled) {
     vid->ultrawide_wings = enabled;
 }
 
+void sdl3_video_set_wide_static_camera(Sdl3Video *vid, bool enabled) {
+    if (!vid) return;
+    vid->wide_static_camera = enabled;
+    apply_logical_presentation(vid);
+}
+
 void sdl3_video_set_scanlines(Sdl3Video *vid, SkyburnerScanlineMode mode) {
     if (!vid) return;
     if ((unsigned)mode >= SB_SCANLINES_COUNT) mode = SB_SCANLINES_OFF;
     vid->scanlines = mode;
+}
+
+static void render_scanlines_rect(SDL_Renderer *renderer, int x, int w, SkyburnerScanlineMode scanlines) {
+    if (scanlines == SB_SCANLINES_OFF || w <= 0) return;
+    SDL_FRect rects[NES_PPU_HEIGHT];
+    for (int y = 0; y < NES_PPU_HEIGHT; ++y) {
+        rects[y].x = (float)x;
+        rects[y].y = (float)y + 0.6f;
+        rects[y].w = (float)w;
+        rects[y].h = 0.4f;
+    }
+    uint8_t alpha = (scanlines == SB_SCANLINES_LIGHT) ? 52u : 104u;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, alpha);
+    SDL_RenderFillRects(renderer, rects, NES_PPU_HEIGHT);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
 
 static uint32_t scale_argb_half(uint32_t px) {
@@ -132,6 +186,20 @@ static uint32_t scale_argb_half(uint32_t px) {
 
 bool sdl3_video_begin_frame(Sdl3Video *vid, const uint32_t *framebuffer_256x240) {
     if (!vid || !vid->renderer || !vid->texture || !framebuffer_256x240) return false;
+
+    if (video_wide_full_active(vid)) {
+        wide_playfield_composite_560x240(vid->wide_bg_fb, framebuffer_256x240, vid->wide_out_fb);
+        if (!SDL_UpdateTexture(vid->wide_tex, NULL, vid->wide_out_fb,
+                               SKYBURNER_WIDE_WIDTH * (int)sizeof(uint32_t))) {
+            return false;
+        }
+        SDL_SetRenderDrawColor(vid->renderer, 0, 0, 0, 255);
+        SDL_RenderClear(vid->renderer);
+        SDL_FRect full_dst = { 0.0f, 0.0f, (float)SKYBURNER_WIDE_WIDTH, (float)NES_PPU_HEIGHT };
+        SDL_RenderTexture(vid->renderer, vid->wide_tex, NULL, &full_dst);
+        render_scanlines_rect(vid->renderer, 0, SKYBURNER_WIDE_WIDTH, vid->scanlines);
+        return true;
+    }
 
     const uint32_t *upload_fb = framebuffer_256x240;
     if (vid->extended_mode && coop_is_enabled() && vid->coop_fb) {
@@ -181,18 +249,7 @@ bool sdl3_video_begin_frame(Sdl3Video *vid, const uint32_t *framebuffer_256x240)
     SDL_RenderTexture(vid->renderer, vid->texture, NULL, &game_dst);
 
     if (vid->extended_mode && vid->scanlines != SB_SCANLINES_OFF) {
-        SDL_FRect rects[NES_PPU_HEIGHT];
-        for (int y = 0; y < NES_PPU_HEIGHT; ++y) {
-            rects[y].x = (float)vid->game_x;
-            rects[y].y = (float)y + 0.6f;
-            rects[y].w = (float)vid->game_w;
-            rects[y].h = 0.4f;
-        }
-        uint8_t alpha = (vid->scanlines == SB_SCANLINES_LIGHT) ? 52u : 104u;
-        SDL_SetRenderDrawBlendMode(vid->renderer, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(vid->renderer, 0, 0, 0, alpha);
-        SDL_RenderFillRects(vid->renderer, rects, NES_PPU_HEIGHT);
-        SDL_SetRenderDrawBlendMode(vid->renderer, SDL_BLENDMODE_NONE);
+        render_scanlines_rect(vid->renderer, vid->game_x, vid->game_w, vid->scanlines);
     }
     return true;
 }
@@ -210,8 +267,17 @@ bool sdl3_video_present(Sdl3Video *vid, const uint32_t *framebuffer_256x240) {
 
 void sdl3_video_destroy(Sdl3Video *vid) {
     if (!vid) return;
+    ppu_set_wide_bg_target(NULL, NULL);
     free(vid->coop_fb);
     vid->coop_fb = NULL;
+    free(vid->wide_bg_fb);
+    vid->wide_bg_fb = NULL;
+    free(vid->wide_out_fb);
+    vid->wide_out_fb = NULL;
+    if (vid->wide_tex) {
+        SDL_DestroyTexture(vid->wide_tex);
+        vid->wide_tex = NULL;
+    }
     if (vid->wing_tex) {
         SDL_DestroyTexture(vid->wing_tex);
         vid->wing_tex = NULL;
