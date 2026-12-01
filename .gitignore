@@ -1,0 +1,39 @@
+# Copyrighted ROM files (user-supplied locally; never commit)
+rom/
+*.nes
+
+# External third-party tools & prebuilt SDK binaries
+Mesen/
+NESRecomp/
+GhidraNes/
+SkyBurner/external/SDL/
+
+# Auto-generated NESRecomp output (contains PRG_EXPECTED[131072]; regenerate via regen_recomp.ps1)
+SkyBurner/src/recomp/generated/
+SkyBurner/src/recomp/framework/
+SkyBurner/src/recomp/CMakeLists.txt
+SkyBurner/src/recomp/build.ps1
+SkyBurner/src/recomp/build.sh
+SkyBurner/src/recomp/nesrecomp-project.json
+SkyBurner/src/recomp/README.md
+
+# Build directories & compiled binaries
+SkyBurner/build/
+build/
+*.exe
+*.dll
+*.o
+*.obj
+*.a
+*.lib
+
+# Runtime saves, replays, user configs, debug/test scratch
+*.sbs
+*.sbr
+skyburner_controls.cfg
+skyburner_settings.cfg
+_dbg_*
+_test_*
+*.jsonl
+*.log
+*.url

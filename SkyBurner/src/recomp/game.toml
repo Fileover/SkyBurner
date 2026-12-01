@@ -1,0 +1,36 @@
+[game]
+name = "After Burner (Japan) (En)"
+output_prefix = "skyburner"
+cycle_accurate = true
+console = "famicom"
+cycle_seed_file = "skyburner_seeds.txt"
+
+[[mod_function_hook]]
+id = "skyburner.nmi.frame_sync"
+addr = 0xE4B7
+bytes = "48 86 EE 84 EF A9 00 8D"
+
+[[mod_function_hook]]
+id = "skyburner.input.poll_controllers"
+addr = 0xC4D3
+bytes = "20 A4 C4 20 C6 C4 A4 F5"
+
+[[mod_function_hook]]
+id = "skyburner.gameplay.enemy_collision"
+addr = 0xD9F0
+bytes = "A9 00 85 E7 8D 00 F0 8D"
+
+[[mod_function_hook]]
+id = "skyburner.gameplay.stage_init"
+addr = 0xDD12
+bytes = "E6 C0 A5 9A 30 27 A5 C0"
+
+[[mod_function_hook]]
+id = "skyburner.gameplay.life_lost"
+addr = 0xE1F1
+bytes = "C6 BE A5 C0 C9 08 F0 06"
+
+[[mod_function_hook]]
+id = "skyburner.gameplay.canyon_collision"
+addr = 0xE14C
+bytes = "A5 BC 10 03 4C CF E1 A5"

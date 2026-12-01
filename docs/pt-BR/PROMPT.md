@@ -1,0 +1,7 @@
+# Prompt de Implementação — NES Recomp Enhancement Pack
+
+> **Language / Idioma:** [English (en-US, Primary)](../../PROMPT.md) | **Português (pt-BR, Secundário)**
+
+Analise este repositório e leia o [`AGENTS.md`](./AGENTS.md) antes de modificar qualquer arquivo. Use as skills relevantes em [`.agents/skills/`](../../.agents/skills/). Primeiro identifique o jogo, a revisão/hash da ROM, a arquitetura do recompilador, os hooks existentes, os sistemas de input/renderização/saves e os comandos de build e testes. Não presuma que recursos como co-op, mods, widescreen ou rollback sejam genéricos: eles podem exigir engenharia reversa e mudanças específicas na lógica do jogo.
+
+Apresente um plano curto e priorizado e implemente o recurso de maior valor que a arquitetura atual realmente permitir. Preserve o comportamento original quando os recursos estiverem desativados. Prefira mudanças pequenas, isoladas e configuráveis. Não invente endereços de memória ou hooks, não altere a ROM original silenciosamente e não declare compatibilidade sem testes. Adicione testes, execute o build/testes relevantes e documente o que funciona, limitações e pendências. Se faltar pesquisa ou infraestrutura para um recurso, explique o bloqueio e implemente um pré-requisito seguro em vez de simular suporte. Mantenha a documentação principal em `en-US`, espelhe em `docs/pt-BR/` e responda no idioma utilizado pelo usuário.

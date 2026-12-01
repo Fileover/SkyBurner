@@ -1,0 +1,20 @@
+{
+  "pack": "NES Recomp Enhancement Pack",
+  "version": "1.0.0",
+  "skill_count": 11,
+  "skills": [
+    "nes-cheats-randomizer",
+    "nes-controller-system",
+    "nes-gameplay-modding",
+    "nes-local-coop",
+    "nes-mod-framework",
+    "nes-rendering-enhancements",
+    "nes-reverse-engineering",
+    "nes-rollback-netplay",
+    "nes-rom-patching",
+    "nes-save-replay-system",
+    "nes-testing-validation"
+  ],
+  "entry_prompt": "PROMPT.md",
+  "skill_root": ".agents/skills"
+}
